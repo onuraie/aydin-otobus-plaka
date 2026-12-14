@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0f172a"/>
+  <rect x="154" y="82" width="204" height="24" rx="12" fill="#facc15"/>
+  <rect x="52" y="154" width="408" height="204" rx="28" fill="#ffffff"/>
+  <path d="M80 154h38v204H80a28 28 0 0 1-28-28V182a28 28 0 0 1 28-28z" fill="#003399"/>
+  <text x="85" y="330" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="30" fill="#ffffff">TR</text>
+  <text x="288" y="294" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="128" fill="#0f172a">09</text>
+  <text x="256" y="426" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="30" fill="#94a3b8" letter-spacing="3">AYDIN OTOBÜS</text>
+</svg>
