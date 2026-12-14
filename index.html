@@ -3,13 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Aydın Otobüs Plaka Sorgu</title>
-  <meta name="description" content="Aydın Büyükşehir Belediyesi otobüs ve filo araçları plaka sorgulama aracı." />
+  <title>Aydın Otobüs Sorgulama Sistemi (ATOSİS)</title>
+  <meta name="description" content="Aydın Otobüs Sorgulama Sistemi (ATOSİS) — Plakadan marka, model ve otobüs tipi sorgulama." />
   <meta name="theme-color" content="#0f172a" />
-  <!-- iOS / iPhone 12 Ana Ekrana Ekle (PWA) ayarları -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="09 Plaka" />
+  <meta name="apple-mobile-web-app-title" content="ATOSİS" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -18,9 +17,9 @@
 <body>
   <main class="app">
     <header class="header">
-      <div class="badge-top">Aydın Büyükşehir Belediyesi Filosu</div>
-      <h1>Plaka Sorgula</h1>
-      <p>Plakayı yazın, aracın marka ve modelini anında görün.</p>
+      <div class="badge-top">Aydın Otobüs Sorgulama Sistemi</div>
+      <h1>ATOSİS</h1>
+      <p>Plaka veya model yazın; marka, model ve araç tipini anında görün.</p>
     </header>
 
     <section aria-label="Plaka Arama">
@@ -34,28 +33,34 @@
           autocomplete="off"
           autocapitalize="characters"
           spellcheck="false"
-          placeholder="09 DB 700"
-          aria-label="Araç plakası"
+          placeholder="09 DJ 638"
+          aria-label="Araç plakası veya model"
           autofocus
         />
         <button id="clearBtn" class="clear-btn" type="button" aria-label="Temizle">✕</button>
       </div>
       <div class="hint">
-        <span>Örnek: 09 DB 700, DB711 veya sadece 485</span>
+        <span>Örnek: 09 DJ 638, 700 veya Procity</span>
         <span id="countLabel"></span>
       </div>
+      <div class="info-note" role="note">
+        <svg class="info-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd" />
+        </svg>
+        <span>Araçların plaka bilgisine <strong>Aykart</strong> uygulaması üzerinden erişebilirsiniz.</span>
+      </div>
       <div class="quick-chips" aria-label="Hızlı örnekler">
+        <button type="button" class="chip" data-q="09 DJ 638">09 DJ 638 (Körüklü)</button>
         <button type="button" class="chip" data-q="09 DB 700">09 DB 700</button>
         <button type="button" class="chip" data-q="09 DJ 485">09 DJ 485</button>
-        <button type="button" class="chip" data-q="09 ABB 250">09 ABB 250</button>
-        <button type="button" class="chip" data-q="09 AB 097">09 AB 097</button>
+        <button type="button" class="chip" data-q="Kent LF">Kent LF (12 m)</button>
       </div>
     </section>
 
     <section id="resultArea" class="result-area"></section>
 
     <button id="fleetToggle" class="fleet-toggle" type="button" aria-expanded="false">
-      <span>Tüm Filo Listesini Gör (123 Araç)</span>
+      <span id="fleetToggleLabel">Tüm Filo Listesini Gör</span>
       <span class="arrow">▼</span>
     </button>
 
@@ -65,7 +70,7 @@
     </section>
 
     <footer class="footer">
-      Açık kaynak (MIT) • Çevrimdışı çalışır
+      ATOSİS • Açık kaynak (MIT) • Çevrimdışı çalışır
     </footer>
   </main>
 

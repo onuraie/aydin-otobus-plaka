@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aydin-plaka-v1';
+const CACHE_NAME = 'atosis-v3';
 const ASSETS = [
   './',
   './index.html',

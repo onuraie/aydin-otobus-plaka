@@ -9,6 +9,8 @@
   --accent-soft: #eff6ff;
   --yellow: #eab308;
   --yellow-soft: #fef9c3;
+  --amber-text: #92400e;
+  --amber-bg: #fef3c7;
   --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
   --radius: 16px;
 }
@@ -25,6 +27,8 @@
     --accent-soft: rgba(59, 130, 246, 0.14);
     --yellow: #facc15;
     --yellow-soft: rgba(250, 204, 21, 0.14);
+    --amber-text: #fde68a;
+    --amber-bg: rgba(245, 158, 11, 0.18);
     --shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
   }
 }
@@ -55,12 +59,12 @@ html, body {
   display: inline-block;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text);
   background: var(--yellow-soft);
   border: 1px solid var(--yellow);
-  padding: 4px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
   margin-bottom: 10px;
 }
@@ -118,9 +122,9 @@ html, body {
   outline: none;
   background: transparent;
   color: var(--text);
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 15px 14px;
   font-variant-numeric: tabular-nums;
@@ -155,6 +159,7 @@ html, body {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .quick-chips {
@@ -194,6 +199,14 @@ html, body {
   border-left: 5px solid var(--accent);
 }
 
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
 .plate-pill {
   display: inline-flex;
   align-items: center;
@@ -204,7 +217,12 @@ html, body {
   background: var(--surface-alt);
   padding: 5px 11px;
   border-radius: 8px;
-  margin-bottom: 14px;
+}
+
+.plate-pill.unplated {
+  background: var(--amber-bg);
+  color: var(--amber-text);
+  letter-spacing: 0.01em;
 }
 
 .plate-pill .mini-tr {
@@ -213,6 +231,17 @@ html, body {
   font-size: 10px;
   padding: 2px 4px;
   border-radius: 4px;
+}
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .brand-label {
@@ -252,6 +281,10 @@ html, body {
   border-radius: 10px;
 }
 
+.meta-item.full {
+  grid-column: 1 / -1;
+}
+
 .meta-item span {
   display: block;
   font-size: 11px;
@@ -263,7 +296,7 @@ html, body {
 
 .meta-item strong {
   display: block;
-  font-size: 16px;
+  font-size: 15.5px;
   margin-top: 2px;
 }
 
@@ -298,12 +331,40 @@ html, body {
 
 .list-item:hover { border-color: var(--accent); }
 
+.list-item.group-item {
+  border-left: 4px solid var(--yellow);
+}
+
+.item-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
 .item-plate {
   font-weight: 800;
   font-size: 15px;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.item-plate.unplated-label {
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--amber-text);
+  background: var(--amber-bg);
+  padding: 3px 8px;
+  border-radius: 6px;
+  display: inline-block;
+  width: fit-content;
+}
+
+.item-adet {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .item-info {
@@ -382,4 +443,26 @@ html, body {
   text-align: center;
   font-size: 12px;
   color: var(--muted);
+}
+
+.info-note {
+  margin-top: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.info-icon {
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
+  flex-shrink: 0;
+  margin-top: 1px;
 }
