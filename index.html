@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Aydın Otobüs Sorgulama Sistemi (ATOSİS)</title>
-  <meta name="description" content="Aydın Otobüs Sorgulama Sistemi (ATOSİS) — Plakadan marka, model ve otobüs tipi sorgulama." />
+  <meta name="description" content="Aydın Otobüs Sorgulama Sistemi (ATOSİS) — Plakadan marka, model, araç tipi sorgulama ve canlı harita." />
   <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -12,6 +13,12 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="manifest" href="./manifest.webmanifest" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -22,59 +29,154 @@
       <p>Plaka veya model yazın; marka, model ve araç tipini anında görün.</p>
     </header>
 
-    <section aria-label="Plaka Arama">
-      <div class="plate-box">
-        <div class="tr-strip" aria-hidden="true">TR</div>
-        <input
-          id="plateInput"
-          class="plate-input"
-          type="text"
-          inputmode="text"
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck="false"
-          placeholder="09 DJ 638"
-          aria-label="Araç plakası veya model"
-          autofocus
-        />
-        <button id="clearBtn" class="clear-btn" type="button" aria-label="Temizle">✕</button>
-      </div>
-      <div class="hint">
-        <span>Örnek: 09 DJ 638, 700 veya Procity</span>
-        <span id="countLabel"></span>
-      </div>
-      <div class="info-note" role="note">
-        <svg class="info-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-          <path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd" />
-        </svg>
-        <span>Araçların plaka bilgisine <strong>Aykart</strong> uygulaması üzerinden erişebilirsiniz.</span>
-      </div>
-      <div class="quick-chips" aria-label="Hızlı örnekler">
-        <button type="button" class="chip" data-q="09 DJ 638">09 DJ 638 (Körüklü)</button>
-        <button type="button" class="chip" data-q="09 DB 700">09 DB 700</button>
-        <button type="button" class="chip" data-q="09 DJ 485">09 DJ 485</button>
-        <button type="button" class="chip" data-q="Kent LF">Kent LF (12 m)</button>
-      </div>
-    </section>
+    <nav class="tab-bar" role="tablist" aria-label="Görünüm Seçimi">
+      <button id="tabLookup" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="panelLookup">
+        Plaka Sorgu
+      </button>
+      <button id="tabLive" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelLive">
+        <span class="live-dot" aria-hidden="true"></span>
+        Canlı Takip
+      </button>
+    </nav>
 
-    <section id="resultArea" class="result-area"></section>
+    <!-- SEKME 1: PLAKA SORGU -->
+    <div id="panelLookup" class="tab-panel active" role="tabpanel" aria-labelledby="tabLookup">
+      <section aria-label="Plaka Arama">
+        <div class="plate-box">
+          <div class="tr-strip" aria-hidden="true">TR</div>
+          <input
+            id="plateInput"
+            class="plate-input"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            placeholder="09 DJ 638"
+            aria-label="Araç plakası veya model"
+            autofocus
+          />
+          <button id="clearBtn" class="clear-btn" type="button" aria-label="Temizle">✕</button>
+        </div>
+        <div class="hint">
+          <span>Örnek: 09 DJ 638, 700 veya Procity</span>
+          <span id="countLabel"></span>
+        </div>
+        <div class="info-note" role="note">
+          <svg class="info-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd" />
+          </svg>
+          <span>Araçların plaka bilgisine <strong>Aykart</strong> uygulaması üzerinden erişebilirsiniz.</span>
+        </div>
+        <div class="quick-chips" aria-label="Hızlı örnekler">
+          <button type="button" class="chip" data-q="09 DJ 638">09 DJ 638 (Körüklü)</button>
+          <button type="button" class="chip" data-q="09 DB 700">09 DB 700</button>
+          <button type="button" class="chip" data-q="09 DJ 485">09 DJ 485</button>
+          <button type="button" class="chip" data-q="Kent LF">Kent LF (12 m)</button>
+        </div>
+      </section>
 
-    <button id="fleetToggle" class="fleet-toggle" type="button" aria-expanded="false">
-      <span id="fleetToggleLabel">Tüm Filo Listesini Gör</span>
-      <span class="arrow">▼</span>
-    </button>
+      <section id="resultArea" class="result-area"></section>
 
-    <section id="fleetPanel" class="fleet-panel">
-      <div id="filterRow" class="filter-row"></div>
-      <div id="fleetList" class="list"></div>
-    </section>
+      <button id="fleetToggle" class="fleet-toggle" type="button" aria-expanded="false">
+        <span id="fleetToggleLabel">Tüm Filo Listesini Gör</span>
+        <span class="arrow">▼</span>
+      </button>
+
+      <section id="fleetPanel" class="fleet-panel">
+        <div id="filterRow" class="filter-row"></div>
+        <div id="fleetList" class="list"></div>
+      </section>
+    </div>
+
+    <!-- SEKME 2: CANLI TAKİP -->
+    <div id="panelLive" class="tab-panel" role="tabpanel" aria-labelledby="tabLive">
+      <div id="liveBanner" class="live-banner demo" role="status">
+        <div class="live-banner-text">
+          <strong id="liveModeTitle">Önizleme Modu</strong>
+          <span id="liveModeDesc">Canlı GPS için Cloudflare Worker adresini aşağıdan bağlayabilirsiniz.</span>
+        </div>
+        <button id="settingsToggleBtn" class="mini-btn" type="button">Ayarlar</button>
+      </div>
+
+      <div id="workerSettings" class="settings-box">
+        <label for="workerUrlInput" class="settings-label">Cloudflare Worker Adresi (Canlı Veri Köprüsü)</label>
+        <div class="settings-row">
+          <input
+            id="workerUrlInput"
+            class="settings-input"
+            type="url"
+            placeholder="https://atosis-proxy.kullanici.workers.dev"
+            autocomplete="off"
+          />
+          <button id="saveWorkerBtn" class="primary-btn" type="button">Bağlan</button>
+        </div>
+        <div class="settings-actions">
+          <div class="settings-btn-group">
+            <button id="testWorkerBtn" class="link-btn" type="button">Bağlantıyı Test Et</button>
+            <button id="resetWorkerBtn" class="link-btn" type="button">Önizleme Moduna Dön</button>
+          </div>
+          <span id="workerSaveMsg" class="save-msg"></span>
+        </div>
+      </div>
+
+      <div class="live-controls">
+        <select id="lineSelect" class="line-select" aria-label="Aydın otobüs hattı seçin">
+          <option value="efeler">Efeler Şehir İçi (101–112)</option>
+          <option value="all">Tüm Aydın (39 Hat)</option>
+        </select>
+        <button id="refreshLiveBtn" class="icon-action-btn" type="button" title="Yenile">↻ Yenile</button>
+      </div>
+
+      <div id="liveLineChips" class="quick-chips live-line-chips" aria-label="Hızlı hat seçimi">
+        <button type="button" class="chip active-chip" data-hat="efeler">Efeler (12 Hat)</button>
+        <button type="button" class="chip" data-hat="101">101</button>
+        <button type="button" class="chip" data-hat="104">104</button>
+        <button type="button" class="chip" data-hat="108">108</button>
+        <button type="button" class="chip" data-hat="109">109</button>
+        <button type="button" class="chip" data-hat="402">402</button>
+        <button type="button" class="chip" data-hat="all">Tüm Aydın</button>
+      </div>
+
+      <div class="map-wrap">
+        <div id="liveMap" class="live-map" aria-label="Aydın canlı otobüs haritası"></div>
+        <div id="mapOfflineNotice" class="map-offline" hidden>
+          Harita için internet bağlantısı gerekiyor.<br />
+          <small>Plaka Sorgu sekmesi çevrimdışı çalışmaya devam eder.</small>
+        </div>
+      </div>
+
+      <div class="legend" aria-label="Araç tipi renkleri">
+        <span class="legend-item"><i class="dot dot-18"></i>18 m Körüklü</span>
+        <span class="legend-item"><i class="dot dot-12"></i>12 m Solo</span>
+        <span class="legend-item"><i class="dot dot-10"></i>10 m Otobüs</span>
+        <span class="legend-item"><i class="dot dot-8"></i>8.15 m Midibüs</span>
+        <span class="legend-item"><i class="dot dot-5"></i>5.85 m Minibüs</span>
+      </div>
+
+      <div class="live-meta-bar">
+        <span id="liveCountInfo">0 aktif araç</span>
+        <span id="liveUpdatedInfo">Güncelleniyor...</span>
+      </div>
+
+      <div id="liveBusList" class="list"></div>
+    </div>
 
     <footer class="footer">
-      ATOSİS • Açık kaynak (MIT) • Çevrimdışı çalışır
+      ATOSİS v2 • Açık kaynak (MIT) • Plaka sorgu çevrimdışı çalışır
     </footer>
   </main>
 
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+    defer
+  ></script>
+  <script src="./config.js"></script>
   <script src="./data.js"></script>
+  <script src="./routes.js"></script>
   <script src="./app.js"></script>
+  <script src="./live.js"></script>
 </body>
 </html>

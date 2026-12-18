@@ -1,9 +1,12 @@
-const CACHE_NAME = 'atosis-v3';
+const CACHE_NAME = 'atosis-v2-vercel-1';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
+  './config.js',
+  './routes.js',
   './app.js',
+  './live.js',
   './data.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
@@ -27,6 +30,10 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.origin !== location.origin) {
+    return;
+  }
   event.respondWith(
     caches.match(event.request).then(cached => cached || fetch(event.request))
   );

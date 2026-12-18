@@ -9,6 +9,11 @@
   const filterRow = document.getElementById('filterRow');
   const countLabel = document.getElementById('countLabel');
 
+  const tabLookup = document.getElementById('tabLookup');
+  const tabLive = document.getElementById('tabLive');
+  const panelLookup = document.getElementById('panelLookup');
+  const panelLive = document.getElementById('panelLive');
+
   const totalVehicles = ARACLAR.reduce((sum, v) => sum + (v.adet || 1), 0);
   const platedCount = ARACLAR.filter(v => v.plakaBelli !== false).length;
 
@@ -25,6 +30,22 @@
       .replace(/Ö/g, 'O')
       .replace(/Ç/g, 'C')
       .replace(/[^A-Z0-9]/g, '');
+  }
+
+  function findByPlate(plate) {
+    const q = normalize(plate);
+    if (!q) return null;
+    return ARACLAR.find(v => v.plakaBelli !== false && (v.norm === q || v.norm === '09' + q)) || null;
+  }
+
+  function getTypeColor(tip) {
+    const t = (tip || '').toLowerCase();
+    if (t.includes('18 m') || t.includes('körüklü')) return '#dc2626';
+    if (t.includes('12 m') || t.includes('solo')) return '#2563eb';
+    if (t.includes('10 m')) return '#7c3aed';
+    if (t.includes('8.15') || t.includes('midibüs')) return '#0d9488';
+    if (t.includes('5.85') || t.includes('minibüs')) return '#d97706';
+    return '#475569';
   }
 
   function yearText(v) {
@@ -89,13 +110,8 @@
       btn.addEventListener('click', () => {
         const v = ARACLAR[Number(btn.dataset.idx)];
         if (!v) return;
-        if (v.plakaBelli !== false) {
-          input.value = v.plaka;
-          clearBtn.classList.add('visible');
-        } else {
-          input.value = `${v.marka} ${v.model}`;
-          clearBtn.classList.add('visible');
-        }
+        input.value = v.plakaBelli !== false ? v.plaka : `${v.marka} ${v.model}`;
+        clearBtn.classList.add('visible');
         resultArea.innerHTML = renderExact(v);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
@@ -141,14 +157,12 @@
       return;
     }
 
-    // 1. Exact plate match (full plate or 09 + query)
-    const exact = ARACLAR.find(v => v.plakaBelli !== false && (v.norm === q || v.norm === '09' + q));
+    const exact = findByPlate(raw);
     if (exact) {
       resultArea.innerHTML = renderExact(exact);
       return;
     }
 
-    // 2. Partial plate match first
     const plateMatches = [];
     ARACLAR.forEach((v, idx) => {
       if (v.plakaBelli !== false && v.norm.includes(q)) {
@@ -160,7 +174,6 @@
       return;
     }
 
-    // 3. Fallback: search by brand, model, type or year (helps find unplated / fleet groups too)
     const textMatches = [];
     ARACLAR.forEach((v, idx) => {
       const hay = normalize(`${v.marka} ${v.model} ${v.tip || ''} ${yearText(v)}`);
@@ -170,6 +183,25 @@
     });
     renderMatches(textMatches, raw.toUpperCase());
   }
+
+  function switchTab(name) {
+    const isLive = name === 'live';
+    tabLookup.classList.toggle('active', !isLive);
+    tabLive.classList.toggle('active', isLive);
+    tabLookup.setAttribute('aria-selected', String(!isLive));
+    tabLive.setAttribute('aria-selected', String(isLive));
+    panelLookup.classList.toggle('active', !isLive);
+    panelLive.classList.toggle('active', isLive);
+
+    if (isLive) {
+      document.dispatchEvent(new CustomEvent('atosis:tab-live'));
+    } else {
+      document.dispatchEvent(new CustomEvent('atosis:tab-lookup'));
+    }
+  }
+
+  tabLookup.addEventListener('click', () => switchTab('lookup'));
+  tabLive.addEventListener('click', () => switchTab('live'));
 
   input.addEventListener('input', handleSearch);
 
@@ -204,7 +236,6 @@
       }
     });
 
-    // Show grouped/unplated items at top when viewing Tümü or matching model so they are easy to spot
     indexed.sort((a, b) => {
       if (a.v.plakaBelli !== b.v.plakaBelli) return a.v.plakaBelli ? 1 : -1;
       return a.idx - b.idx;
@@ -233,6 +264,19 @@
     fleetToggle.querySelector('.arrow').textContent = isOpen ? '▲' : '▼';
     if (isOpen && !fleetList.innerHTML) renderFleet();
   });
+
+  // Expose helper API for live.js
+  window.ATOSIS = {
+    normalize,
+    findByPlate,
+    getTypeColor,
+    openPlateInLookup(plate) {
+      switchTab('lookup');
+      input.value = plate;
+      handleSearch();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
