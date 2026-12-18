@@ -94,19 +94,19 @@
       <div id="liveBanner" class="live-banner demo" role="status">
         <div class="live-banner-text">
           <strong id="liveModeTitle">Önizleme Modu</strong>
-          <span id="liveModeDesc">Canlı GPS için Cloudflare Worker adresini aşağıdan bağlayabilirsiniz.</span>
+          <span id="liveModeDesc">Canlı GPS bağlantısı hazırlanıyor...</span>
         </div>
         <button id="settingsToggleBtn" class="mini-btn" type="button">Ayarlar</button>
       </div>
 
       <div id="workerSettings" class="settings-box">
-        <label for="workerUrlInput" class="settings-label">Cloudflare Worker Adresi (Canlı Veri Köprüsü)</label>
+        <label for="workerUrlInput" class="settings-label">Canlı Veri Köprüsü Adresi (Vercel / Worker)</label>
         <div class="settings-row">
           <input
             id="workerUrlInput"
             class="settings-input"
             type="url"
-            placeholder="https://atosis-proxy.kullanici.workers.dev"
+            placeholder="https://atosis-v2-vercel-proxy.vercel.app"
             autocomplete="off"
           />
           <button id="saveWorkerBtn" class="primary-btn" type="button">Bağlan</button>
@@ -138,7 +138,44 @@
         <button type="button" class="chip" data-hat="all">Tüm Aydın</button>
       </div>
 
-      <div class="map-wrap">
+      <div id="mapWrap" class="map-wrap">
+        <div class="map-floating-bar" aria-label="Harita kontrolleri">
+          <button id="fsRouteToggleBtn" class="map-btn fs-only" type="button" aria-expanded="true" aria-controls="fsRoutePanel">
+            <span class="map-btn-ico" aria-hidden="true">☰</span>
+            <span id="fsActiveHatLabel">Hatlar</span>
+          </button>
+          <button id="trafficToggleBtn" class="map-btn" type="button" aria-pressed="false" title="Canlı trafik katmanını aç/kapat">
+            <span class="traffic-indicator" aria-hidden="true"></span>
+            <span>Canlı Trafik</span>
+          </button>
+          <button id="fsRefreshBtn" class="map-btn fs-only" type="button" title="Araçları yenile">↻</button>
+          <button id="fullscreenBtn" class="map-btn" type="button" aria-pressed="false" title="Haritayı tam ekran yap">
+            <span id="fullscreenBtnIcon" aria-hidden="true">⛶</span>
+            <span id="fullscreenBtnText">Tam Ekran</span>
+          </button>
+        </div>
+
+        <aside id="fsRoutePanel" class="fs-route-panel fs-only open" aria-label="Tam ekran hat listesi">
+          <div class="fs-panel-header">
+            <div>
+              <strong>Hat Listesi</strong>
+              <span id="fsCountBadge" class="fs-count-badge">0 araç</span>
+            </div>
+            <button id="fsRouteCloseBtn" class="fs-close-btn" type="button" aria-label="Hat listesini gizle">✕</button>
+          </div>
+          <div class="fs-search-wrap">
+            <input
+              id="fsRouteSearch"
+              class="fs-search-input"
+              type="search"
+              placeholder="Hat ara (101, ADÜ, Söke...)"
+              autocomplete="off"
+              aria-label="Hat ara"
+            />
+          </div>
+          <div id="fsRouteList" class="fs-route-list"></div>
+        </aside>
+
         <div id="liveMap" class="live-map" aria-label="Aydın canlı otobüs haritası"></div>
         <div id="mapOfflineNotice" class="map-offline" hidden>
           Harita için internet bağlantısı gerekiyor.<br />

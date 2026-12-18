@@ -7,6 +7,8 @@
     MAP_ZOOM: 13
   };
 
+  const appShell = document.querySelector('.app');
+  const mapWrap = document.getElementById('mapWrap');
   const liveBanner = document.getElementById('liveBanner');
   const liveModeTitle = document.getElementById('liveModeTitle');
   const liveModeDesc = document.getElementById('liveModeDesc');
@@ -25,9 +27,27 @@
   const liveUpdatedInfo = document.getElementById('liveUpdatedInfo');
   const liveBusList = document.getElementById('liveBusList');
 
+  // Yeni harita araçları (Tam ekran + Hat listesi overlay + Canlı Trafik)
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
+  const fullscreenBtnIcon = document.getElementById('fullscreenBtnIcon');
+  const fullscreenBtnText = document.getElementById('fullscreenBtnText');
+  const trafficToggleBtn = document.getElementById('trafficToggleBtn');
+  const fsRouteToggleBtn = document.getElementById('fsRouteToggleBtn');
+  const fsActiveHatLabel = document.getElementById('fsActiveHatLabel');
+  const fsRefreshBtn = document.getElementById('fsRefreshBtn');
+  const fsRoutePanel = document.getElementById('fsRoutePanel');
+  const fsRouteCloseBtn = document.getElementById('fsRouteCloseBtn');
+  const fsRouteSearch = document.getElementById('fsRouteSearch');
+  const fsRouteList = document.getElementById('fsRouteList');
+  const fsCountBadge = document.getElementById('fsCountBadge');
+
   let map = null;
   let markerLayer = null;
   let routeLayer = null;
+  let trafficLayer = null;
+  let isTrafficOn = false;
+  let trafficRefreshTimer = null;
+  let isFullscreen = false;
   let pollTimer = null;
   let isLiveTabActive = false;
   let demoStep = 0;
@@ -54,6 +74,90 @@
     });
   }
   populateRouteSelect();
+
+  function getHatDisplayLabel(code) {
+    if (code === 'efeler') return 'Efeler (12 Hat)';
+    if (code === 'all') return 'Tüm Aydın (39 Hat)';
+    if (typeof AYDIN_HATLARI !== 'undefined') {
+      const found = AYDIN_HATLARI.find(r => r.code === code);
+      if (found) return `Hat ${found.code}`;
+    }
+    return `Hat ${code}`;
+  }
+
+  function renderFsRouteList(filterQuery = '') {
+    if (!fsRouteList) return;
+    const q = filterQuery.trim().toLocaleLowerCase('tr-TR');
+    const current = getSelectedHat();
+
+    const parts = [];
+
+    // Hızlı genel seçimler
+    if (!q || 'efeler şehir içi 12 hat'.includes(q)) {
+      parts.push(`
+        <button type="button" class="fs-route-item${current === 'efeler' ? ' active' : ''}" data-fs-hat="efeler">
+          <span class="fs-route-code">EFL</span>
+          <span class="fs-route-name">Efeler Şehir İçi (101–112)</span>
+        </button>
+      `);
+    }
+    if (!q || 'tüm aydın 39 hat hepsi'.includes(q)) {
+      parts.push(`
+        <button type="button" class="fs-route-item${current === 'all' ? ' active' : ''}" data-fs-hat="all">
+          <span class="fs-route-code">TÜM</span>
+          <span class="fs-route-name">Tüm Aydın (39 Hat)</span>
+        </button>
+      `);
+    }
+
+    if (typeof AYDIN_HATLARI !== 'undefined') {
+      const groups = new Map();
+      AYDIN_HATLARI.forEach(r => {
+        const hay = `${r.code} ${r.name} ${r.group}`.toLocaleLowerCase('tr-TR');
+        if (q && !hay.includes(q)) return;
+        if (!groups.has(r.group)) groups.set(r.group, []);
+        groups.get(r.group).push(r);
+      });
+
+      groups.forEach((items, groupName) => {
+        parts.push(`<div class="fs-route-group-label">${groupName}</div>`);
+        items.forEach(r => {
+          const shortName = r.name.replace(new RegExp(`^${r.code}[\\s-]*`), '');
+          parts.push(`
+            <button type="button" class="fs-route-item${current === r.code ? ' active' : ''}" data-fs-hat="${r.code}" title="${r.name}">
+              <span class="fs-route-code">${r.code}</span>
+              <span class="fs-route-name">${shortName || r.name}</span>
+            </button>
+          `);
+        });
+      });
+    }
+
+    if (parts.length === 0) {
+      fsRouteList.innerHTML = `<div class="fs-route-group-label">Eşleşen hat bulunamadı</div>`;
+      return;
+    }
+
+    fsRouteList.innerHTML = parts.join('');
+    fsRouteList.querySelectorAll('[data-fs-hat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectHat(btn.dataset.fsHat);
+        if (window.innerWidth < 640 && fsRoutePanel) {
+          fsRoutePanel.classList.remove('open');
+          if (fsRouteToggleBtn) fsRouteToggleBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    });
+  }
+
+  function selectHat(hatCode) {
+    if (lineSelect) lineSelect.value = hatCode;
+    syncActiveChip();
+    if (fsActiveHatLabel) fsActiveHatLabel.textContent = getHatDisplayLabel(hatCode);
+    renderFsRouteList(fsRouteSearch ? fsRouteSearch.value : '');
+    drawnRouteKey = '';
+    fetchAndRender(true);
+  }
 
   const DEMO_FLEET = [
     {
@@ -136,6 +240,49 @@
     liveModeDesc.textContent = desc;
   }
 
+  function buildTrafficLayer() {
+    const ts = Math.floor(Date.now() / 120000);
+    return L.tileLayer(
+      `https://{s}.google.com/vt/lyrs=h,traffic&x={x}&y={y}&z={z}&hl=tr&_t=${ts}`,
+      {
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        maxZoom: 20,
+        opacity: 0.92,
+        pane: 'trafficPane',
+        attribution: 'Trafik &copy; Google'
+      }
+    );
+  }
+
+  function syncTrafficUi() {
+    if (!trafficToggleBtn) return;
+    trafficToggleBtn.classList.toggle('active-traffic', isTrafficOn);
+    trafficToggleBtn.setAttribute('aria-pressed', String(isTrafficOn));
+  }
+
+  function setTrafficEnabled(enabled) {
+    if (!map || !trafficLayer) return;
+    isTrafficOn = Boolean(enabled);
+    if (isTrafficOn) {
+      if (!map.hasLayer(trafficLayer)) trafficLayer.addTo(map);
+      if (!trafficRefreshTimer) {
+        trafficRefreshTimer = setInterval(() => {
+          if (isTrafficOn && trafficLayer && map.hasLayer(trafficLayer)) {
+            const ts = Math.floor(Date.now() / 120000);
+            trafficLayer.setUrl(`https://{s}.google.com/vt/lyrs=h,traffic&x={x}&y={y}&z={z}&hl=tr&_t=${ts}`);
+          }
+        }, 120000);
+      }
+    } else {
+      if (map.hasLayer(trafficLayer)) map.removeLayer(trafficLayer);
+      if (trafficRefreshTimer) {
+        clearInterval(trafficRefreshTimer);
+        trafficRefreshTimer = null;
+      }
+    }
+    syncTrafficUi();
+  }
+
   function initMap() {
     if (map) {
       setTimeout(() => map.invalidateSize(), 60);
@@ -147,38 +294,84 @@
     }
     mapOfflineNotice.hidden = true;
     map = L.map('liveMap', {
-      zoomControl: true,
+      zoomControl: false,
       attributionControl: true
     }).setView(cfg.MAP_CENTER, cfg.MAP_ZOOM);
 
-    const streetLayer = L.tileLayer(
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    // Koyu temada ters renk filtresinden etkilenmeyen özel canlı trafik katmanı düzlemi
+    const trafficPane = map.createPane('trafficPane');
+    trafficPane.style.zIndex = '250';
+    trafficPane.style.pointerEvents = 'none';
+
+    const googleStreet = L.tileLayer(
+      'https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=tr',
+      {
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        maxZoom: 20,
+        attribution: 'Harita &copy; Google'
+      }
+    );
+
+    const googleHybrid = L.tileLayer(
+      'https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&hl=tr',
+      {
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        maxZoom: 20,
+        attribution: 'Uydu &copy; Google'
+      }
+    );
+
+    const osmLayer = L.tileLayer(
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap katkıcıları'
+      }
+    );
+
+    const esriStreet = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19, attribution: 'Tiles &copy; Esri' }
+      {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+      }
     );
 
-    const topoLayer = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19, attribution: 'Tiles &copy; Esri' }
-    );
+    trafficLayer = buildTrafficLayer();
 
-    const satelliteLayer = L.layerGroup([
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 19, attribution: 'Tiles &copy; Esri'
-      }),
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }),
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 })
-    ]);
-
-    streetLayer.addTo(map);
+    googleStreet.addTo(map);
 
     const mapEl = document.getElementById('liveMap');
     map.on('baselayerchange', (e) => {
-      if (mapEl) mapEl.classList.toggle('is-satellite', e.name === 'Uydu');
+      if (mapEl) mapEl.classList.toggle('is-satellite', e.name === 'Uydu (Hibrit)');
+    });
+
+    map.on('overlayadd', (e) => {
+      if (e.layer === trafficLayer) {
+        isTrafficOn = true;
+        syncTrafficUi();
+      }
+    });
+
+    map.on('overlayremove', (e) => {
+      if (e.layer === trafficLayer) {
+        isTrafficOn = false;
+        syncTrafficUi();
+      }
     });
 
     L.control.layers(
-      { 'Sokak': streetLayer, 'Uydu': satelliteLayer, 'Topoğrafik': topoLayer },
-      null,
+      {
+        'Güncel Sokak (Google)': googleStreet,
+        'Uydu (Hibrit)': googleHybrid,
+        'OpenStreetMap (Güncel)': osmLayer,
+        'Esri Sokak': esriStreet
+      },
+      {
+        'Canlı Trafik': trafficLayer
+      },
       { position: 'topright', collapsed: true }
     ).addTo(map);
 
@@ -186,6 +379,51 @@
     markerLayer = L.layerGroup().addTo(map);
     setTimeout(() => map.invalidateSize(), 100);
     return true;
+  }
+
+  function applyFullscreenState(active) {
+    isFullscreen = Boolean(active);
+    if (mapWrap) mapWrap.classList.toggle('is-fullscreen', isFullscreen);
+    document.body.classList.toggle('map-fs-lock', isFullscreen);
+
+    if (fullscreenBtn) fullscreenBtn.setAttribute('aria-pressed', String(isFullscreen));
+    if (fullscreenBtnIcon) fullscreenBtnIcon.textContent = isFullscreen ? '✕' : '⛶';
+    if (fullscreenBtnText) fullscreenBtnText.textContent = isFullscreen ? 'Çıkış' : 'Tam Ekran';
+
+    if (isFullscreen) {
+      if (fsActiveHatLabel) fsActiveHatLabel.textContent = getHatDisplayLabel(getSelectedHat());
+      renderFsRouteList(fsRouteSearch ? fsRouteSearch.value : '');
+      if (fsRoutePanel) {
+        fsRoutePanel.classList.add('open');
+        if (fsRouteToggleBtn) fsRouteToggleBtn.setAttribute('aria-expanded', 'true');
+      }
+    }
+
+    if (map) {
+      setTimeout(() => map.invalidateSize(), 80);
+      setTimeout(() => map.invalidateSize(), 260);
+    }
+  }
+
+  function enterFullscreen() {
+    applyFullscreenState(true);
+    if (mapWrap && mapWrap.requestFullscreen && !document.fullscreenElement) {
+      mapWrap.requestFullscreen().catch(() => {
+        // iOS Safari vb. ortamlarda CSS tam ekran sorunsuz çalışmaya devam eder
+      });
+    }
+  }
+
+  function exitFullscreen() {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+    applyFullscreenState(false);
+  }
+
+  function toggleFullscreen() {
+    if (isFullscreen) exitFullscreen();
+    else enterFullscreen();
   }
 
   async function drawSelectedRoutePolyline(workerUrl, hat, shouldFit) {
@@ -214,7 +452,7 @@
         L.polyline(pts, {
           color: '#2563eb',
           weight: 4,
-          opacity: 0.78
+          opacity: 0.82
         }).addTo(group);
       });
       group.addTo(routeLayer);
@@ -222,7 +460,7 @@
       if (shouldFit && map) {
         const bounds = group.getBounds();
         if (bounds.isValid()) {
-          map.fitBounds(bounds, { padding: [26, 26], maxZoom: 15 });
+          map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
         }
       }
     } catch (_) {
@@ -320,19 +558,23 @@
         marker.on('popupopen', (e) => {
           const btn = e.popup.getElement()?.querySelector('[data-open-plate]');
           if (btn && window.ATOSIS) {
-            btn.addEventListener('click', () => window.ATOSIS.openPlateInLookup(btn.dataset.openPlate));
+            btn.addEventListener('click', () => {
+              if (isFullscreen) exitFullscreen();
+              window.ATOSIS.openPlateInLookup(btn.dataset.openPlate);
+            });
           }
         });
       });
 
       if (shouldFitMarkers && map && bounds.length > 0 && drawnRouteKey === '') {
-        map.fitBounds(bounds, { padding: [32, 32], maxZoom: 14 });
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
       }
     }
 
     const nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     liveCountInfo.textContent = `${list.length} aktif araç${isDemo ? ' (önizleme)' : ''}`;
     liveUpdatedInfo.textContent = `Son güncelleme: ${nowStr}`;
+    if (fsCountBadge) fsCountBadge.textContent = `${list.length} araç`;
 
     if (list.length === 0) {
       liveBusList.innerHTML = `<div class="card empty-state">Bu hatta şu an aktif GPS veren araç görünmüyor.</div>`;
@@ -357,7 +599,7 @@
         const v = list[Number(btn.dataset.liveIdx)];
         if (map && v) {
           map.flyTo([v.lat, v.lng], 15, { duration: 0.6 });
-          window.scrollTo({ top: 140, behavior: 'smooth' });
+          if (!isFullscreen) window.scrollTo({ top: 140, behavior: 'smooth' });
         }
       });
     });
@@ -371,7 +613,7 @@
     if (!workerUrl) {
       if (routeLayer) routeLayer.clearLayers();
       drawnRouteKey = '';
-      setBanner('demo', 'Önizleme Modu', 'Canlı GPS için Cloudflare Worker adresini Ayarlar üzerinden bağlayabilirsiniz.');
+      setBanner('demo', 'Önizleme Modu', 'Canlı GPS için köprü adresini Ayarlar üzerinden bağlayabilirsiniz.');
       const demoVehicles = DEMO_FLEET.map((bus, idx) => {
         const pt = bus.path[(demoStep + idx) % bus.path.length];
         return {
@@ -401,7 +643,7 @@
       setBanner('live', 'Canlı Bağlantı Aktif', 'Aydın Aykart / ASİS canlı GPS akışı');
       renderVehicles(vehicles, false, shouldFit);
     } catch (err) {
-      setBanner('error', 'Canlı Veriye Ulaşılamadı', `Worker yanıt vermedi (${err.message}). Ayarlardan test edin.`);
+      setBanner('error', 'Canlı Veriye Ulaşılamadı', `Köprü yanıt vermedi (${err.message}). Ayarlardan test edin.`);
       liveUpdatedInfo.textContent = 'Bağlantı hatası';
     }
   }
@@ -441,7 +683,7 @@
       if (val) localStorage.setItem(STORAGE_KEY, val);
       else localStorage.removeItem(STORAGE_KEY);
     } catch (_) {}
-    workerSaveMsg.textContent = val ? 'Kaydedildi, bağlanıyor...' : 'Önizleme moduna dönüldü.';
+    workerSaveMsg.textContent = val ? 'Kaydedildi, bağlanıyor...' : 'Varsayılan adrese dönüldü.';
     drawnRouteKey = '';
     fetchAndRender(true);
   });
@@ -450,7 +692,7 @@
     testWorkerBtn.addEventListener('click', async () => {
       const val = (workerUrlInput.value.trim() || getWorkerUrl()).replace(/\/+$/, '');
       if (!val) {
-        workerSaveMsg.textContent = 'Önce bir Worker adresi yazın.';
+        workerSaveMsg.textContent = 'Önce bir köprü adresi yazın.';
         return;
       }
       workerSaveMsg.textContent = 'ASİS token test ediliyor...';
@@ -471,39 +713,82 @@
   resetWorkerBtn.addEventListener('click', () => {
     workerUrlInput.value = '';
     try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
-    workerSaveMsg.textContent = 'Önizleme modu aktif.';
+    workerSaveMsg.textContent = 'Varsayılan ayar geri yüklendi.';
     drawnRouteKey = '';
     fetchAndRender(true);
   });
 
   if (lineSelect) {
     lineSelect.addEventListener('change', () => {
-      syncActiveChip();
-      drawnRouteKey = '';
-      fetchAndRender(true);
+      selectHat(lineSelect.value);
     });
   }
 
   if (liveLineChips) {
     liveLineChips.querySelectorAll('[data-hat]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (lineSelect) lineSelect.value = btn.dataset.hat;
-        syncActiveChip();
-        drawnRouteKey = '';
-        fetchAndRender(true);
-      });
+      btn.addEventListener('click', () => selectHat(btn.dataset.hat));
     });
   }
 
-  refreshLiveBtn.addEventListener('click', () => fetchAndRender(false));
+  if (refreshLiveBtn) refreshLiveBtn.addEventListener('click', () => fetchAndRender(false));
+  if (fsRefreshBtn) fsRefreshBtn.addEventListener('click', () => fetchAndRender(false));
+
+  if (fullscreenBtn) {
+    fullscreenBtn.addEventListener('click', () => toggleFullscreen());
+  }
+
+  if (trafficToggleBtn) {
+    trafficToggleBtn.addEventListener('click', () => {
+      if (!initMap()) return;
+      setTrafficEnabled(!isTrafficOn);
+    });
+  }
+
+  if (fsRouteToggleBtn && fsRoutePanel) {
+    fsRouteToggleBtn.addEventListener('click', () => {
+      const willOpen = !fsRoutePanel.classList.contains('open');
+      fsRoutePanel.classList.toggle('open', willOpen);
+      fsRouteToggleBtn.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) renderFsRouteList(fsRouteSearch ? fsRouteSearch.value : '');
+    });
+  }
+
+  if (fsRouteCloseBtn && fsRoutePanel) {
+    fsRouteCloseBtn.addEventListener('click', () => {
+      fsRoutePanel.classList.remove('open');
+      if (fsRouteToggleBtn) fsRouteToggleBtn.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  if (fsRouteSearch) {
+    fsRouteSearch.addEventListener('input', () => {
+      renderFsRouteList(fsRouteSearch.value);
+    });
+  }
+
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && isFullscreen) {
+      applyFullscreenState(false);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isFullscreen) {
+      exitFullscreen();
+    }
+  });
 
   document.addEventListener('atosis:tab-live', () => {
     isLiveTabActive = true;
+    if (appShell) appShell.classList.add('is-live-view');
     startPolling();
+    setTimeout(() => { if (map) map.invalidateSize(); }, 220);
   });
 
   document.addEventListener('atosis:tab-lookup', () => {
     isLiveTabActive = false;
+    if (isFullscreen) exitFullscreen();
+    if (appShell) appShell.classList.remove('is-live-view');
     stopPolling();
   });
 

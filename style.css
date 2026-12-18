@@ -846,3 +846,317 @@ html, body {
 .line-select:focus {
   border-color: var(--accent);
 }
+
+
+/* --- ATOSİS v2: Geniş Harita, Tam Ekran, Hat Listesi Overlay & Canlı Trafik --- */
+.app {
+  transition: max-width 0.2s ease;
+}
+
+@media (min-width: 640px) {
+  .app.is-live-view {
+    max-width: 960px;
+  }
+}
+
+.live-map {
+  height: clamp(460px, 68vh, 700px);
+}
+
+@media (max-width: 639px) {
+  .live-map {
+    height: clamp(420px, 62vh, 560px);
+  }
+}
+
+body.map-fs-lock {
+  overflow: hidden;
+}
+
+.map-wrap.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 9999;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  background: var(--bg);
+}
+
+.map-wrap.is-fullscreen .live-map {
+  height: 100%;
+  width: 100%;
+}
+
+.map-wrap:not(.is-fullscreen) .fs-only {
+  display: none !important;
+}
+
+/* Harita üstü yüzer araç çubuğu */
+.map-floating-bar {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 12px;
+  right: 60px;
+  z-index: 1000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.map-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+}
+
+.map-btn:hover {
+  background: #ffffff;
+  border-color: var(--accent);
+}
+
+.map-btn:active {
+  transform: scale(0.97);
+}
+
+.map-btn.active-traffic {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #22c55e;
+}
+
+.traffic-indicator {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #22c55e 0%, #eab308 52%, #ef4444 100%);
+  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.12);
+  flex-shrink: 0;
+}
+
+.map-btn.active-traffic .traffic-indicator {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35), 0 0 8px rgba(34, 197, 94, 0.7);
+}
+
+/* Tam ekran hat listesi yüzer paneli */
+.fs-route-panel {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+  left: 12px;
+  z-index: 1000;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 84px);
+  display: none;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.24);
+  overflow: hidden;
+}
+
+.map-wrap.is-fullscreen .fs-route-panel.open {
+  display: flex;
+}
+
+.fs-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.fs-panel-header strong {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.fs-count-badge {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+}
+
+.fs-close-btn {
+  border: none;
+  background: rgba(15, 23, 42, 0.07);
+  color: inherit;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fs-search-wrap {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.fs-search-input {
+  width: 100%;
+  border: 1px solid rgba(15, 23, 42, 0.15);
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 9px;
+  outline: none;
+}
+
+.fs-search-input:focus {
+  border-color: var(--accent);
+}
+
+.fs-route-list {
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overscroll-behavior: contain;
+}
+
+.fs-route-group-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+  padding: 6px 6px 2px;
+}
+
+.fs-route-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: rgba(15, 23, 42, 0.035);
+  color: inherit;
+  padding: 8px 9px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.fs-route-item:hover {
+  background: rgba(37, 99, 235, 0.1);
+}
+
+.fs-route-item.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.fs-route-code {
+  flex-shrink: 0;
+  min-width: 36px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.09);
+}
+
+.fs-route-item.active .fs-route-code {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.fs-route-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: dark) {
+  .map-btn {
+    background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc;
+    border-color: rgba(148, 163, 184, 0.24);
+  }
+  .map-btn:hover {
+    background: rgba(30, 41, 59, 0.96);
+  }
+  .map-btn.active-traffic {
+    background: #1d4ed8;
+    border-color: #60a5fa;
+    color: #ffffff;
+  }
+  .fs-route-panel {
+    background: rgba(15, 23, 42, 0.9);
+    color: #f8fafc;
+    border-color: rgba(148, 163, 184, 0.22);
+  }
+  .fs-panel-header,
+  .fs-search-wrap {
+    border-bottom-color: rgba(148, 163, 184, 0.14);
+  }
+  .fs-count-badge {
+    background: rgba(59, 130, 246, 0.24);
+    color: #93c5fd;
+  }
+  .fs-close-btn {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .fs-search-input {
+    background: rgba(30, 41, 59, 0.9);
+    color: #f8fafc;
+    border-color: rgba(148, 163, 184, 0.24);
+  }
+  .fs-route-group-label {
+    color: #94a3b8;
+  }
+  .fs-route-item {
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .fs-route-code {
+    background: rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* Canlı trafik katmanı koyu temada renk ters çevrilmesinden etkilenmez (yeşil/sarı/kırmızı korunur) */
+.leaflet-trafficPane-pane {
+  filter: none !important;
+}
