@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atosis-v2-vercel-2';
+const CACHE_NAME = 'atosis-v2-vercel-4';
 const ASSETS = [
   './',
   './index.html',
