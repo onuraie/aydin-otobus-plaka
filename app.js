@@ -11,8 +11,10 @@
 
   const tabLookup = document.getElementById('tabLookup');
   const tabLive = document.getElementById('tabLive');
+  const tabRoutes = document.getElementById('tabRoutes');
   const panelLookup = document.getElementById('panelLookup');
   const panelLive = document.getElementById('panelLive');
+  const panelRoutes = document.getElementById('panelRoutes');
 
   const totalVehicles = ARACLAR.reduce((sum, v) => sum + (v.adet || 1), 0);
   const platedCount = ARACLAR.filter(v => v.plakaBelli !== false).length;
@@ -185,16 +187,26 @@
   }
 
   function switchTab(name) {
+    const isLookup = name === 'lookup';
     const isLive = name === 'live';
-    tabLookup.classList.toggle('active', !isLive);
+    const isRoutes = name === 'routes';
+
+    tabLookup.classList.toggle('active', isLookup);
     tabLive.classList.toggle('active', isLive);
-    tabLookup.setAttribute('aria-selected', String(!isLive));
+    if (tabRoutes) tabRoutes.classList.toggle('active', isRoutes);
+
+    tabLookup.setAttribute('aria-selected', String(isLookup));
     tabLive.setAttribute('aria-selected', String(isLive));
-    panelLookup.classList.toggle('active', !isLive);
+    if (tabRoutes) tabRoutes.setAttribute('aria-selected', String(isRoutes));
+
+    panelLookup.classList.toggle('active', isLookup);
     panelLive.classList.toggle('active', isLive);
+    if (panelRoutes) panelRoutes.classList.toggle('active', isRoutes);
 
     if (isLive) {
       document.dispatchEvent(new CustomEvent('atosis:tab-live'));
+    } else if (isRoutes) {
+      document.dispatchEvent(new CustomEvent('atosis:tab-routes'));
     } else {
       document.dispatchEvent(new CustomEvent('atosis:tab-lookup'));
     }
@@ -202,6 +214,7 @@
 
   tabLookup.addEventListener('click', () => switchTab('lookup'));
   tabLive.addEventListener('click', () => switchTab('live'));
+  if (tabRoutes) tabRoutes.addEventListener('click', () => switchTab('routes'));
 
   input.addEventListener('input', handleSearch);
 

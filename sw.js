@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atosis-v2-vercel-5';
+const CACHE_NAME = 'atosis-v2-vercel-6';
 const ASSETS = [
   './',
   './index.html',
@@ -6,7 +6,9 @@ const ASSETS = [
   './config.js',
   './routes.js',
   './app.js',
+  './ayban.js',
   './live.js',
+  './routes-tab.js',
   './data.js',
   './manifest.webmanifest',
   './icons/icon-192.png',

@@ -29,13 +29,16 @@
       <p>Plaka veya model yazın; marka, model ve araç tipini anında görün.</p>
     </header>
 
-    <nav class="tab-bar" role="tablist" aria-label="Görünüm Seçimi">
+    <nav class="tab-bar tab-bar-3" role="tablist" aria-label="Görünüm Seçimi">
       <button id="tabLookup" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="panelLookup">
         Plaka Sorgu
       </button>
       <button id="tabLive" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelLive">
         <span class="live-dot" aria-hidden="true"></span>
         Canlı Takip
+      </button>
+      <button id="tabRoutes" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelRoutes">
+        Hatlar &amp; Duraklar
       </button>
     </nav>
 
@@ -199,6 +202,52 @@
       <div id="liveBusList" class="list"></div>
     </div>
 
+
+    <!-- SEKME 3: HATLAR & DURAKLAR (+ AYBAN) -->
+    <div id="panelRoutes" class="tab-panel" role="tabpanel" aria-labelledby="tabRoutes">
+      <div class="guide-toolbar">
+        <select id="guideRouteSelect" class="line-select" aria-label="Hat veya AYBAN seçin"></select>
+        <button id="guideQuickAybanBtn" class="chip active-chip ayban-quick-btn" type="button">🚆 AYBAN</button>
+      </div>
+
+      <div class="guide-header-card">
+        <div class="guide-header-info">
+          <h2 id="guideRouteTitle" class="guide-route-title">AYBAN • İncirliova – Aydın Gar – Köşk</h2>
+          <p id="guideRouteSub" class="guide-route-sub"></p>
+        </div>
+        <div id="guideDirToggle" class="dir-toggle" role="group" aria-label="Yön seçimi"></div>
+      </div>
+
+      <div id="guideStatusNote" class="info-note guide-warning" hidden></div>
+
+      <div class="routes-split">
+        <section class="schematic-panel" aria-label="Durak düz çizgi şeması">
+          <div class="schematic-top">
+            <input
+              id="guideStopSearch"
+              class="fs-search-input"
+              type="search"
+              placeholder="Durak veya istasyon ara..."
+              autocomplete="off"
+              aria-label="Durak ara"
+            />
+            <span id="guideStopCount" class="fs-count-badge">8 istasyon</span>
+          </div>
+          <div id="guideSchematic" class="schematic-list"></div>
+        </section>
+
+        <section id="guideMapWrap" class="map-wrap guide-map-wrap" aria-label="Hat güzergâh haritası">
+          <div class="map-floating-bar">
+            <button id="guideFullscreenBtn" class="map-btn" type="button" aria-pressed="false" title="Haritayı tam ekran yap">
+              <span id="guideFullscreenIcon" aria-hidden="true">⛶</span>
+              <span id="guideFullscreenText">Tam Ekran</span>
+            </button>
+          </div>
+          <div id="guideMap" class="live-map guide-map"></div>
+        </section>
+      </div>
+    </div>
+
     <footer class="footer">
       ATOSİS v2 • Açık kaynak (MIT) • Plaka sorgu çevrimdışı çalışır
     </footer>
@@ -214,6 +263,8 @@
   <script src="./data.js"></script>
   <script src="./routes.js"></script>
   <script src="./app.js"></script>
+  <script src="./ayban.js"></script>
   <script src="./live.js"></script>
+  <script src="./routes-tab.js"></script>
 </body>
 </html>

@@ -1160,3 +1160,417 @@ body.map-fs-lock {
 .leaflet-trafficPane-pane {
   filter: none !important;
 }
+
+
+/* --- ATOSİS v2: 3. Sekme (Hatlar & Duraklar) + Düz Çizgi Şema + AYBAN --- */
+.tab-bar.tab-bar-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+@media (max-width: 440px) {
+  .tab-bar.tab-bar-3 .tab-btn {
+    font-size: 12.5px;
+    padding: 9px 6px;
+    gap: 5px;
+  }
+}
+
+@media (min-width: 720px) {
+  .app.is-routes-view {
+    max-width: 1120px;
+  }
+}
+
+.guide-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.ayban-quick-btn {
+  padding: 10px 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.ayban-quick-btn.active-chip {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #ffffff;
+}
+
+.guide-header-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 13px 15px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow);
+}
+
+.guide-route-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.guide-route-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.dir-toggle {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.dir-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dir-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.guide-warning {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
+.routes-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+@media (min-width: 820px) {
+  .routes-split {
+    grid-template-columns: 370px 1fr;
+    align-items: start;
+  }
+}
+
+@media (max-width: 819px) {
+  .guide-map-wrap {
+    order: -1;
+  }
+}
+
+.schematic-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 640px;
+}
+
+.schematic-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.schematic-list {
+  --line-color: #2563eb;
+  overflow-y: auto;
+  padding: 12px 12px 14px;
+  overscroll-behavior: contain;
+}
+
+.schematic-list.is-ayban {
+  --line-color: #e11d48;
+}
+
+.schematic-empty {
+  text-align: center;
+  padding: 26px 14px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* Düz çizgi şema satırı */
+.stop-row {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 10px;
+  position: relative;
+  padding-bottom: 14px;
+}
+
+.stop-row:last-child {
+  padding-bottom: 2px;
+}
+
+.stop-rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.stop-rail::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  bottom: -14px;
+  width: 3px;
+  background: var(--line-color);
+  opacity: 0.78;
+}
+
+.stop-row:last-child .stop-rail::before {
+  display: none;
+}
+
+.stop-dot {
+  position: relative;
+  z-index: 2;
+  margin-top: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 3px solid var(--line-color);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.stop-row.is-terminal .stop-dot {
+  width: 16px;
+  height: 16px;
+  margin-top: 4px;
+  background: var(--line-color);
+  border: 3px solid var(--surface);
+  box-shadow: 0 0 0 2.5px var(--line-color);
+}
+
+.stop-row.is-active .stop-dot {
+  transform: scale(1.22);
+  background: var(--line-color);
+}
+
+.stop-body {
+  min-width: 0;
+}
+
+.stop-main-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  padding: 4px 8px;
+  margin-left: -8px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.stop-main-btn:hover {
+  background: var(--surface-alt);
+}
+
+.stop-row.is-active .stop-main-btn {
+  background: var(--accent-soft);
+  border-color: var(--line-color);
+}
+
+.stop-num {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stop-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.terminal-tag {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+
+.stop-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.stop-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.transfer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.ayban-pill {
+  background: rgba(225, 29, 72, 0.13);
+  color: #e11d48;
+  border-color: rgba(225, 29, 72, 0.35);
+}
+
+.ayban-pill:hover {
+  background: #e11d48;
+  color: #ffffff;
+}
+
+.rail-pill {
+  background: rgba(13, 148, 136, 0.14);
+  color: #0f766e;
+  cursor: default;
+}
+
+@media (prefers-color-scheme: dark) {
+  .ayban-pill {
+    color: #fda4af;
+    background: rgba(225, 29, 72, 0.22);
+  }
+  .rail-pill {
+    color: #5eead4;
+    background: rgba(20, 184, 166, 0.2);
+  }
+}
+
+.transfer-bus-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.transfer-bus-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ayban-times-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.ayban-next-badge {
+  display: inline-block;
+  width: fit-content;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(34, 197, 94, 0.15);
+  color: #16a34a;
+}
+
+@media (prefers-color-scheme: dark) {
+  .ayban-next-badge {
+    color: #4ade80;
+  }
+}
+
+.ayban-times-all {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stop-eta-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.eta-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.eta-loading,
+.eta-empty {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.guide-map {
+  height: clamp(440px, 64vh, 640px);
+}
+
+.ayban-mini-pin-wrap {
+  background: transparent;
+  border: none;
+}
+
+.ayban-mini-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(225, 29, 72, 0.92);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
