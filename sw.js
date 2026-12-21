@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atosis-v2-vercel-12';
+const CACHE_NAME = 'atosis-v2-vercel-13';
 const DATA_TIMEOUT_MS = 3000;
 const ASSETS = [
   './',
@@ -41,7 +41,11 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (url.pathname.endsWith('/data.js')) {
+  if (
+    url.pathname.endsWith('/data.js') ||
+    url.pathname.endsWith('/routes.js') ||
+    url.pathname.endsWith('/ayban.js')
+  ) {
     networkFirst(event);
   } else {
     staleWhileRevalidate(event);

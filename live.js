@@ -293,7 +293,7 @@
     {
       plaka: '09 DJ 638',
       hat: '101',
-      hatAdi: '101 MİMAR SİNAN MAHALLESİ-ASTİM-UMURLU',
+      hatAdi: '101 ŞEHİR HASTANESİ – MİMAR SİNAN – ASTİM – UMURLU',
       hiz: 34,
       path: [
         [37.8448, 27.8455], [37.8475, 27.8492], [37.8512, 27.8528],
@@ -303,7 +303,7 @@
     {
       plaka: '09 DJ 639',
       hat: '104',
-      hatAdi: '104 ADÜ-MİMAR SİNAN MAHALLESİ',
+      hatAdi: '104 ADÜ – MİMAR SİNAN MAHALLESİ – ŞEHİR HASTANESİ',
       hiz: 28,
       path: [
         [37.8382, 27.8325], [37.8405, 27.8390], [37.8430, 27.8445],
@@ -313,7 +313,7 @@
     {
       plaka: '09 DB 700',
       hat: '402',
-      hatAdi: '402 ADÜ-GERMENCİK-ORTAKLAR',
+      hatAdi: '402 ADÜ – GERMENCİK – ORTAKLAR',
       hiz: 41,
       path: [
         [37.8345, 27.8495], [37.8388, 27.8480], [37.8435, 27.8462],
@@ -322,8 +322,8 @@
     },
     {
       plaka: '09 DJ 485',
-      hat: '108',
-      hatAdi: '108-ADÜ-KENT MEYDANI',
+      hat: '103',
+      hatAdi: '103 ADÜ – VETERİNER FAKÜLTESİ – ŞEHİR HASTANESİ',
       hiz: 26,
       path: [
         [37.8505, 27.8340], [37.8482, 27.8395], [37.8458, 27.8442],
@@ -333,7 +333,7 @@
     {
       plaka: '09 DB 756',
       hat: '109',
-      hatAdi: '109-Yeni Şehir Hastanesi – Kuzey Karayolu – Ilıcabaşı Hattı',
+      hatAdi: '109 ŞEHİR HASTANESİ – ILICABAŞI',
       hiz: 22,
       path: [
         [37.8415, 27.8565], [37.8432, 27.8520], [37.8448, 27.8475],
@@ -343,7 +343,7 @@
     {
       plaka: '09 ABB 250',
       hat: '102',
-      hatAdi: '102 MİMAR SİNAN MAHALLESİ-OTOGAR',
+      hatAdi: '102 MİMAR SİNAN – OTOGAR (ŞEHİR HASTANESİ / ATA MAH.)',
       hiz: 19,
       path: [
         [37.8490, 27.8480], [37.8465, 27.8468], [37.8438, 27.8455],
