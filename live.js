@@ -7,6 +7,15 @@
     MAP_ZOOM: 13
   };
 
+  const TYPE_DEFS = [
+    { key: '18', label: '18 m Körüklü', dotClass: 'dot-18', color: '#dc2626' },
+    { key: '12', label: '12 m Solo', dotClass: 'dot-12', color: '#2563eb' },
+    { key: '10', label: '10 m Otobüs', dotClass: 'dot-10', color: '#7c3aed' },
+    { key: '8', label: '8.15 m Midibüs', dotClass: 'dot-8', color: '#0d9488' },
+    { key: '5', label: 'Minibüs (5.85–6.6 m)', dotClass: 'dot-5', color: '#d97706' },
+    { key: 'unknown', label: 'Kayıtsız', dotClass: 'dot-unknown', color: '#475569' }
+  ];
+
   const appShell = document.querySelector('.app');
   const mapWrap = document.getElementById('mapWrap');
   const liveBanner = document.getElementById('liveBanner');
@@ -27,19 +36,39 @@
   const liveUpdatedInfo = document.getElementById('liveUpdatedInfo');
   const liveBusList = document.getElementById('liveBusList');
 
-  // Yeni harita araçları (Tam ekran + Hat listesi overlay + Canlı Trafik)
+  // Filtreleme elemanları (normal görünüm)
+  const liveTypeFilters = document.getElementById('liveTypeFilters');
+  const liveBusSearch = document.getElementById('liveBusSearch');
+  const liveModelFilter = document.getElementById('liveModelFilter');
+  const liveYearFilter = document.getElementById('liveYearFilter');
+  const liveFilterResetBtn = document.getElementById('liveFilterResetBtn');
+
+  // Tam ekran harita & panel elemanları
   const fullscreenBtn = document.getElementById('fullscreenBtn');
   const fullscreenBtnIcon = document.getElementById('fullscreenBtnIcon');
   const fullscreenBtnText = document.getElementById('fullscreenBtnText');
   const trafficToggleBtn = document.getElementById('trafficToggleBtn');
   const fsRouteToggleBtn = document.getElementById('fsRouteToggleBtn');
   const fsActiveHatLabel = document.getElementById('fsActiveHatLabel');
+  const fsFilterDot = document.getElementById('fsFilterDot');
   const fsRefreshBtn = document.getElementById('fsRefreshBtn');
   const fsRoutePanel = document.getElementById('fsRoutePanel');
   const fsRouteCloseBtn = document.getElementById('fsRouteCloseBtn');
   const fsRouteSearch = document.getElementById('fsRouteSearch');
   const fsRouteList = document.getElementById('fsRouteList');
   const fsCountBadge = document.getElementById('fsCountBadge');
+
+  // Tam ekran filtre sekmesi elemanları
+  const fsTabRoutes = document.getElementById('fsTabRoutes');
+  const fsTabFilter = document.getElementById('fsTabFilter');
+  const fsFilterCountBadge = document.getElementById('fsFilterCountBadge');
+  const fsRoutesView = document.getElementById('fsRoutesView');
+  const fsFilterView = document.getElementById('fsFilterView');
+  const fsBusSearch = document.getElementById('fsBusSearch');
+  const fsTypeFilters = document.getElementById('fsTypeFilters');
+  const fsModelFilter = document.getElementById('fsModelFilter');
+  const fsYearFilter = document.getElementById('fsYearFilter');
+  const fsFilterResetBtn = document.getElementById('fsFilterResetBtn');
 
   let map = null;
   let markerLayer = null;
@@ -52,6 +81,94 @@
   let isLiveTabActive = false;
   let demoStep = 0;
   let drawnRouteKey = '';
+
+  // Son alınan canlı araç verisi (client-side anlık filtreleme için)
+  let lastRawVehicles = [];
+  let lastIsDemo = false;
+  let hasLoadedOnce = false;
+
+  // Aktif araç filtre durumu (normal & tam ekran senkronize)
+  const filterState = {
+    query: '',
+    types: new Set(), // boş = tümü
+    model: '',        // '' = tüm modeller
+    year: ''          // '' = tüm yıllar, 'new' = 2024+, 'legacy' = 2017 ve öncesi, veya yıl sayısı
+  };
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function normText(str) {
+    if (window.ATOSIS && typeof window.ATOSIS.normalize === 'function') {
+      return window.ATOSIS.normalize(str);
+    }
+    return String(str || '')
+      .toLocaleUpperCase('tr-TR')
+      .replace(/İ/g, 'I')
+      .replace(/Ş/g, 'S')
+      .replace(/Ğ/g, 'G')
+      .replace(/Ü/g, 'U')
+      .replace(/Ö/g, 'O')
+      .replace(/Ç/g, 'C')
+      .replace(/[^A-Z0-9]/g, '');
+  }
+
+  function getTypeKey(tip) {
+    const t = String(tip || '').toLocaleLowerCase('tr-TR');
+    if (t.includes('18 m') || t.includes('körüklü')) return '18';
+    if (t.includes('12 m') || t.includes('solo')) return '12';
+    if (t.includes('10 m')) return '10';
+    if (t.includes('8.15') || t.includes('midibüs')) return '8';
+    if (t.includes('5.85') || t.includes('6.6') || t.includes('minibüs')) return '5';
+    return 'unknown';
+  }
+
+  function getActiveFilterCount() {
+    let count = 0;
+    if (filterState.query.trim()) count += 1;
+    if (filterState.types.size > 0) count += 1;
+    if (filterState.model) count += 1;
+    if (filterState.year) count += 1;
+    return count;
+  }
+
+  function hasActiveFilters() {
+    return getActiveFilterCount() > 0;
+  }
+
+  function resetAllFilters() {
+    filterState.query = '';
+    filterState.types.clear();
+    filterState.model = '';
+    filterState.year = '';
+    syncFilterInputs();
+    applyFiltersAndRender(false);
+  }
+
+  function syncFilterInputs() {
+    if (liveBusSearch && liveBusSearch.value !== filterState.query) liveBusSearch.value = filterState.query;
+    if (fsBusSearch && fsBusSearch.value !== filterState.query) fsBusSearch.value = filterState.query;
+    if (liveModelFilter && liveModelFilter.value !== filterState.model) liveModelFilter.value = filterState.model;
+    if (fsModelFilter && fsModelFilter.value !== filterState.model) fsModelFilter.value = filterState.model;
+    if (liveYearFilter && liveYearFilter.value !== filterState.year) liveYearFilter.value = filterState.year;
+    if (fsYearFilter && fsYearFilter.value !== filterState.year) fsYearFilter.value = filterState.year;
+
+    const activeCount = getActiveFilterCount();
+    const active = activeCount > 0;
+    if (liveFilterResetBtn) liveFilterResetBtn.hidden = !active;
+    if (fsFilterResetBtn) fsFilterResetBtn.hidden = !active;
+    if (fsFilterDot) fsFilterDot.hidden = !active;
+    if (fsFilterCountBadge) {
+      fsFilterCountBadge.hidden = !active;
+      fsFilterCountBadge.textContent = String(activeCount);
+    }
+  }
 
   function populateRouteSelect() {
     if (!lineSelect || typeof AYDIN_HATLARI === 'undefined') return;
@@ -92,7 +209,6 @@
 
     const parts = [];
 
-    // Hızlı genel seçimler
     if (!q || 'efeler şehir içi 12 hat'.includes(q)) {
       parts.push(`
         <button type="button" class="fs-route-item${current === 'efeler' ? ' active' : ''}" data-fs-hat="efeler">
@@ -120,13 +236,13 @@
       });
 
       groups.forEach((items, groupName) => {
-        parts.push(`<div class="fs-route-group-label">${groupName}</div>`);
+        parts.push(`<div class="fs-route-group-label">${escapeHtml(groupName)}</div>`);
         items.forEach(r => {
           const shortName = r.name.replace(new RegExp(`^${r.code}[\\s-]*`), '');
           parts.push(`
-            <button type="button" class="fs-route-item${current === r.code ? ' active' : ''}" data-fs-hat="${r.code}" title="${r.name}">
-              <span class="fs-route-code">${r.code}</span>
-              <span class="fs-route-name">${shortName || r.name}</span>
+            <button type="button" class="fs-route-item${current === r.code ? ' active' : ''}" data-fs-hat="${escapeHtml(r.code)}" title="${escapeHtml(r.name)}">
+              <span class="fs-route-code">${escapeHtml(r.code)}</span>
+              <span class="fs-route-name">${escapeHtml(shortName || r.name)}</span>
             </button>
           `);
         });
@@ -148,6 +264,20 @@
         }
       });
     });
+  }
+
+  function switchFsSubtab(tabName) {
+    const isFilter = tabName === 'filter';
+    if (fsTabRoutes) {
+      fsTabRoutes.classList.toggle('active', !isFilter);
+      fsTabRoutes.setAttribute('aria-selected', String(!isFilter));
+    }
+    if (fsTabFilter) {
+      fsTabFilter.classList.toggle('active', isFilter);
+      fsTabFilter.setAttribute('aria-selected', String(isFilter));
+    }
+    if (fsRoutesView) fsRoutesView.hidden = isFilter;
+    if (fsFilterView) fsFilterView.hidden = !isFilter;
   }
 
   function selectHat(hatCode) {
@@ -300,7 +430,6 @@
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    // Koyu temada ters renk filtresinden etkilenmeyen özel canlı trafik katmanı düzlemi
     const trafficPane = map.createPane('trafficPane');
     trafficPane.style.zIndex = '250';
     trafficPane.style.pointerEvents = 'none';
@@ -397,6 +526,7 @@
         fsRoutePanel.classList.add('open');
         if (fsRouteToggleBtn) fsRouteToggleBtn.setAttribute('aria-expanded', 'true');
       }
+      syncFilterInputs();
     }
 
     if (map) {
@@ -408,9 +538,7 @@
   function enterFullscreen() {
     applyFullscreenState(true);
     if (mapWrap && mapWrap.requestFullscreen && !document.fullscreenElement) {
-      mapWrap.requestFullscreen().catch(() => {
-        // iOS Safari vb. ortamlarda CSS tam ekran sorunsuz çalışmaya devam eder
-      });
+      mapWrap.requestFullscreen().catch(() => {});
     }
   }
 
@@ -505,25 +633,182 @@
     const matched = window.ATOSIS ? window.ATOSIS.findByPlate(liveItem.plaka) : null;
     const tip = matched ? (matched.tip || matched.sinif) : 'Kayıtsız Araç';
     const color = window.ATOSIS ? window.ATOSIS.getTypeColor(tip) : '#475569';
+    const modelKey = matched ? `${matched.marka} ${matched.model}` : 'Kayıtsız Araç';
     return {
       ...liveItem,
       plaka: matched ? matched.plaka : liveItem.plaka,
       marka: matched ? matched.marka : 'ATOSİS Kaydı Yok',
       model: matched ? matched.model : 'Plaka listede bulunamadı',
+      modelKey,
       yil: matched ? matched.yil : null,
       tip,
+      typeKey: getTypeKey(tip),
       color,
       matched: Boolean(matched)
     };
   }
 
+  function matchesBusFilters(v) {
+    if (filterState.types.size > 0 && !filterState.types.has(v.typeKey)) {
+      return false;
+    }
+    if (filterState.model && v.modelKey !== filterState.model) {
+      return false;
+    }
+    if (filterState.year) {
+      const y = Number(v.yil);
+      if (filterState.year === 'new') {
+        if (!y || y < 2024) return false;
+      } else if (filterState.year === 'legacy') {
+        if (!y || y > 2017) return false;
+      } else if (filterState.year === 'unknown') {
+        if (y) return false;
+      } else if (String(v.yil || '') !== filterState.year) {
+        return false;
+      }
+    }
+    const q = normText(filterState.query.trim());
+    if (q) {
+      const hay = normText(`${v.plaka} ${v.marka} ${v.model} ${v.tip} ${v.hat} ${v.hatAdi} ${v.yil || ''}`);
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }
+
+  function renderTypeFilterChipsInto(container, counts, totalCount) {
+    if (!container) return;
+    const isAllActive = filterState.types.size === 0;
+    const parts = [
+      `<button type="button" class="legend-chip${isAllActive ? ' active' : ''}" data-type-filter="all" aria-pressed="${isAllActive}">
+         <span>Tümü</span>
+         <span class="chip-count">${totalCount}</span>
+       </button>`
+    ];
+
+    TYPE_DEFS.forEach(def => {
+      const count = counts[def.key] || 0;
+      const isSelected = filterState.types.has(def.key);
+      if (def.key === 'unknown' && count === 0 && !isSelected) return;
+      parts.push(
+        `<button type="button" class="legend-chip${isSelected ? ' active' : ''}${count === 0 && !isSelected ? ' is-zero' : ''}" data-type-filter="${def.key}" aria-pressed="${isSelected}" style="--chip-color:${def.color}">
+           <i class="dot ${def.dotClass}"></i>
+           <span>${def.label}</span>
+           <span class="chip-count">${count}</span>
+         </button>`
+      );
+    });
+
+    container.innerHTML = parts.join('');
+    container.querySelectorAll('[data-type-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.typeFilter;
+        if (key === 'all') {
+          filterState.types.clear();
+        } else if (filterState.types.has(key)) {
+          filterState.types.delete(key);
+        } else {
+          filterState.types.add(key);
+        }
+        syncFilterInputs();
+        applyFiltersAndRender(false);
+      });
+    });
+  }
+
+  function updateFilterControls(routeList) {
+    const typeCounts = { '18': 0, '12': 0, '10': 0, '8': 0, '5': 0, unknown: 0 };
+    const modelCounts = new Map();
+    const yearCounts = new Map();
+    let newCount = 0;
+    let legacyCount = 0;
+    let unknownYearCount = 0;
+
+    routeList.forEach(v => {
+      typeCounts[v.typeKey] = (typeCounts[v.typeKey] || 0) + 1;
+      modelCounts.set(v.modelKey, (modelCounts.get(v.modelKey) || 0) + 1);
+      if (v.yil) {
+        const y = Number(v.yil);
+        yearCounts.set(y, (yearCounts.get(y) || 0) + 1);
+        if (y >= 2024) newCount += 1;
+        else if (y <= 2017) legacyCount += 1;
+      } else {
+        unknownYearCount += 1;
+      }
+    });
+
+    renderTypeFilterChipsInto(liveTypeFilters, typeCounts, routeList.length);
+    renderTypeFilterChipsInto(fsTypeFilters, typeCounts, routeList.length);
+
+    // Model dropdown'larını güncelle (filoda bilinen tüm modeller + varsa kayıtsız)
+    const fleetModels = (typeof ARACLAR !== 'undefined' && Array.isArray(ARACLAR))
+      ? Array.from(new Set(ARACLAR.map(v => `${v.marka} ${v.model}`))).sort((a, b) => a.localeCompare(b, 'tr'))
+      : [];
+    const allModels = [...fleetModels];
+    if ((modelCounts.get('Kayıtsız Araç') || 0) > 0 || filterState.model === 'Kayıtsız Araç') {
+      allModels.push('Kayıtsız Araç');
+    }
+
+    const modelOptionsHtml = [
+      `<option value="">Tüm Modeller (${routeList.length})</option>`,
+      ...allModels.map(m => {
+        const c = modelCounts.get(m) || 0;
+        const sel = filterState.model === m ? ' selected' : '';
+        return `<option value="${escapeHtml(m)}"${sel}>${escapeHtml(m)} (${c})</option>`;
+      })
+    ].join('');
+
+    [liveModelFilter, fsModelFilter].forEach(sel => {
+      if (!sel) return;
+      sel.innerHTML = modelOptionsHtml;
+      sel.value = filterState.model;
+    });
+
+    // Yıl dropdown'larını güncelle
+    const fleetYears = (typeof ARACLAR !== 'undefined' && Array.isArray(ARACLAR))
+      ? Array.from(new Set(ARACLAR.map(v => v.yil).filter(Boolean).map(Number)))
+      : [];
+    const activeYears = Array.from(yearCounts.keys());
+    const allYears = Array.from(new Set([...fleetYears, ...activeYears])).sort((a, b) => b - a);
+
+    const yearOptionsHtml = [
+      `<option value="">Tüm Yıllar (${routeList.length})</option>`,
+      `<option value="new"${filterState.year === 'new' ? ' selected' : ''}>2024+ Yeni Alımlar (${newCount})</option>`,
+      `<option value="legacy"${filterState.year === 'legacy' ? ' selected' : ''}>2017 ve Öncesi (${legacyCount})</option>`,
+      ...(unknownYearCount > 0 || filterState.year === 'unknown'
+        ? [`<option value="unknown"${filterState.year === 'unknown' ? ' selected' : ''}>Yıl Belirsiz / Kayıtsız (${unknownYearCount})</option>`]
+        : []),
+      ...allYears.map(y => {
+        const c = yearCounts.get(y) || 0;
+        const sel = filterState.year === String(y) ? ' selected' : '';
+        return `<option value="${y}"${sel}>${y} (${c})</option>`;
+      })
+    ].join('');
+
+    [liveYearFilter, fsYearFilter].forEach(sel => {
+      if (!sel) return;
+      sel.innerHTML = yearOptionsHtml;
+      sel.value = filterState.year;
+    });
+
+    syncFilterInputs();
+  }
+
+  function applyFiltersAndRender(shouldFitMarkers = false) {
+    renderVehicles(lastRawVehicles, lastIsDemo, shouldFitMarkers);
+  }
+
   function renderVehicles(rawVehicles, isDemo, shouldFitMarkers = false) {
     const selectedHat = getSelectedHat();
-    let list = rawVehicles.map(enrichVehicle);
+    let routeList = rawVehicles.map(enrichVehicle);
 
     if (isDemo && selectedHat && selectedHat !== 'efeler' && selectedHat !== 'all') {
-      list = list.filter(v => v.hat === selectedHat);
+      routeList = routeList.filter(v => v.hat === selectedHat);
     }
+
+    updateFilterControls(routeList);
+
+    const filtered = hasActiveFilters();
+    const list = filtered ? routeList.filter(matchesBusFilters) : routeList;
 
     if (markerLayer) {
       markerLayer.clearLayers();
@@ -534,8 +819,8 @@
         const icon = L.divIcon({
           className: 'bus-marker-wrap',
           html: `<div class="bus-marker" style="background:${v.color}">
-                   <span class="bus-marker-line">${v.hat}</span>
-                   <span>${v.plaka.replace(/^09\s*/, '')}</span>
+                   <span class="bus-marker-line">${escapeHtml(v.hat)}</span>
+                   <span>${escapeHtml(v.plaka.replace(/^09\s*/, ''))}</span>
                  </div>`,
           iconSize: [100, 28],
           iconAnchor: [50, 14]
@@ -543,13 +828,13 @@
 
         const popupHtml = `
           <div class="popup-card">
-            <div class="popup-plate">${v.plaka}</div>
-            <div class="popup-model">${v.marka} ${v.model}</div>
+            <div class="popup-plate">${escapeHtml(v.plaka)}</div>
+            <div class="popup-model">${escapeHtml(v.marka)} ${escapeHtml(v.model)}</div>
             <div class="popup-meta">
-              <strong>Tip:</strong> ${v.tip}<br/>
-              <strong>Hat:</strong> ${v.hatAdi || v.hat}${v.yil ? `<br/><strong>Yıl:</strong> ${v.yil}` : ''}${v.hiz !== null ? ` • <strong>Hız:</strong> ${v.hiz} km/s` : ''}${v.editDate ? `<br/><strong>GPS:</strong> ${v.editDate}` : ''}
+              <strong>Tip:</strong> ${escapeHtml(v.tip)}<br/>
+              <strong>Hat:</strong> ${escapeHtml(v.hatAdi || v.hat)}${v.yil ? `<br/><strong>Yıl:</strong> ${escapeHtml(v.yil)}` : ''}${v.hiz !== null ? ` • <strong>Hız:</strong> ${escapeHtml(v.hiz)} km/s` : ''}${v.editDate ? `<br/><strong>GPS:</strong> ${escapeHtml(v.editDate)}` : ''}
             </div>
-            ${v.matched ? `<button type="button" class="popup-btn" data-open-plate="${v.plaka}">Plaka Sorguda Aç</button>` : ''}
+            ${v.matched ? `<button type="button" class="popup-btn" data-open-plate="${escapeHtml(v.plaka)}">Plaka Sorguda Aç</button>` : ''}
           </div>
         `;
 
@@ -571,25 +856,45 @@
       }
     }
 
-    const nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    liveCountInfo.textContent = `${list.length} aktif araç${isDemo ? ' (önizleme)' : ''}`;
-    liveUpdatedInfo.textContent = `Son güncelleme: ${nowStr}`;
-    if (fsCountBadge) fsCountBadge.textContent = `${list.length} araç`;
+    if (hasLoadedOnce) {
+      const nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      liveUpdatedInfo.textContent = `Son güncelleme: ${nowStr}`;
+    }
+
+    const demoSuffix = isDemo ? ' (önizleme)' : '';
+    if (filtered) {
+      liveCountInfo.textContent = `${list.length} / ${routeList.length} aktif araç${demoSuffix} • filtreli`;
+      if (fsCountBadge) fsCountBadge.textContent = `${list.length}/${routeList.length} araç`;
+    } else {
+      liveCountInfo.textContent = `${list.length} aktif araç${demoSuffix}`;
+      if (fsCountBadge) fsCountBadge.textContent = `${list.length} araç`;
+    }
 
     if (list.length === 0) {
-      liveBusList.innerHTML = `<div class="card empty-state">Bu hatta şu an aktif GPS veren araç görünmüyor.</div>`;
+      if (filtered && routeList.length > 0) {
+        liveBusList.innerHTML = `
+          <div class="card empty-state">
+            Aktif filtrelere uyan araç bulunamadı.<br/>
+            <button type="button" class="mini-btn empty-reset-btn" id="emptyResetFiltersBtn">Filtreleri Temizle (${routeList.length} aracı göster)</button>
+          </div>
+        `;
+        const resetBtn = document.getElementById('emptyResetFiltersBtn');
+        if (resetBtn) resetBtn.addEventListener('click', resetAllFilters);
+      } else {
+        liveBusList.innerHTML = `<div class="card empty-state">Bu hatta şu an aktif GPS veren araç görünmüyor.</div>`;
+      }
       return;
     }
 
     liveBusList.innerHTML = list.map((v, i) => `
       <button type="button" class="list-item" data-live-idx="${i}">
         <div class="item-left">
-          <span class="item-plate">${v.plaka}</span>
-          <span class="type-badge" style="background:${v.color}">Hat ${v.hat} • ${v.tip}</span>
+          <span class="item-plate">${escapeHtml(v.plaka)}</span>
+          <span class="type-badge" style="background:${v.color}">Hat ${escapeHtml(v.hat)} • ${escapeHtml(v.tip)}</span>
         </div>
         <div class="item-info">
-          <div class="item-brand">${v.marka} ${v.model}</div>
-          <div class="item-sub">${v.yil ? v.yil : 'Yeni/Diğer'}${v.hiz !== null ? ` • ${v.hiz} km/s` : ''}</div>
+          <div class="item-brand">${escapeHtml(v.marka)} ${escapeHtml(v.model)}</div>
+          <div class="item-sub">${v.yil ? escapeHtml(v.yil) : 'Yeni/Diğer'}${v.hiz !== null ? ` • ${escapeHtml(v.hiz)} km/s` : ''}</div>
         </div>
       </button>
     `).join('');
@@ -626,6 +931,9 @@
         };
       });
       demoStep += 1;
+      lastRawVehicles = demoVehicles;
+      lastIsDemo = true;
+      hasLoadedOnce = true;
       renderVehicles(demoVehicles, true, shouldFit);
       return;
     }
@@ -641,6 +949,9 @@
       if (json.ok === false) throw new Error(json.error || 'ASİS hatası');
       const vehicles = normalizeLivePayload(json);
       setBanner('live', 'Canlı Bağlantı Aktif', 'Aydın Aykart / ASİS canlı GPS akışı');
+      lastRawVehicles = vehicles;
+      lastIsDemo = false;
+      hasLoadedOnce = true;
       renderVehicles(vehicles, false, shouldFit);
     } catch (err) {
       setBanner('error', 'Canlı Veriye Ulaşılamadı', `Köprü yanıt vermedi (${err.message}). Ayarlardan test edin.`);
@@ -670,6 +981,45 @@
       pollTimer = null;
     }
   }
+
+  // Başlangıçta boş tip filtrelerini ve model/yıl listelerini doldur
+  updateFilterControls([]);
+
+  // Filtre olay dinleyicileri (normal & tam ekran senkronize)
+  [liveBusSearch, fsBusSearch].forEach(el => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      filterState.query = el.value;
+      syncFilterInputs();
+      applyFiltersAndRender(false);
+    });
+  });
+
+  [liveModelFilter, fsModelFilter].forEach(el => {
+    if (!el) return;
+    el.addEventListener('change', () => {
+      filterState.model = el.value;
+      syncFilterInputs();
+      applyFiltersAndRender(false);
+    });
+  });
+
+  [liveYearFilter, fsYearFilter].forEach(el => {
+    if (!el) return;
+    el.addEventListener('change', () => {
+      filterState.year = el.value;
+      syncFilterInputs();
+      applyFiltersAndRender(false);
+    });
+  });
+
+  [liveFilterResetBtn, fsFilterResetBtn].forEach(el => {
+    if (!el) return;
+    el.addEventListener('click', resetAllFilters);
+  });
+
+  if (fsTabRoutes) fsTabRoutes.addEventListener('click', () => switchFsSubtab('routes'));
+  if (fsTabFilter) fsTabFilter.addEventListener('click', () => switchFsSubtab('filter'));
 
   settingsToggleBtn.addEventListener('click', () => {
     workerSettings.classList.toggle('open');
@@ -786,6 +1136,13 @@
   });
 
   document.addEventListener('atosis:tab-lookup', () => {
+    isLiveTabActive = false;
+    if (isFullscreen) exitFullscreen();
+    if (appShell) appShell.classList.remove('is-live-view');
+    stopPolling();
+  });
+
+  document.addEventListener('atosis:tab-routes', () => {
     isLiveTabActive = false;
     if (isFullscreen) exitFullscreen();
     if (appShell) appShell.classList.remove('is-live-view');

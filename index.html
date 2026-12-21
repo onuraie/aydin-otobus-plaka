@@ -146,6 +146,7 @@
           <button id="fsRouteToggleBtn" class="map-btn fs-only" type="button" aria-expanded="true" aria-controls="fsRoutePanel">
             <span class="map-btn-ico" aria-hidden="true">☰</span>
             <span id="fsActiveHatLabel">Hatlar</span>
+            <span id="fsFilterDot" class="filter-active-dot" hidden aria-label="Aktif filtre var"></span>
           </button>
           <button id="trafficToggleBtn" class="map-btn" type="button" aria-pressed="false" title="Canlı trafik katmanını aç/kapat">
             <span class="traffic-indicator" aria-hidden="true"></span>
@@ -158,25 +159,62 @@
           </button>
         </div>
 
-        <aside id="fsRoutePanel" class="fs-route-panel fs-only open" aria-label="Tam ekran hat listesi">
+        <aside id="fsRoutePanel" class="fs-route-panel fs-only open" aria-label="Tam ekran hat ve araç filtresi">
           <div class="fs-panel-header">
             <div>
-              <strong>Hat Listesi</strong>
+              <strong>Hat &amp; Filtre</strong>
               <span id="fsCountBadge" class="fs-count-badge">0 araç</span>
             </div>
-            <button id="fsRouteCloseBtn" class="fs-close-btn" type="button" aria-label="Hat listesini gizle">✕</button>
+            <button id="fsRouteCloseBtn" class="fs-close-btn" type="button" aria-label="Paneli gizle">✕</button>
           </div>
-          <div class="fs-search-wrap">
-            <input
-              id="fsRouteSearch"
-              class="fs-search-input"
-              type="search"
-              placeholder="Hat ara (101, ADÜ, Söke...)"
-              autocomplete="off"
-              aria-label="Hat ara"
-            />
+          <div class="fs-panel-tabs" role="tablist" aria-label="Tam ekran panel sekmeleri">
+            <button id="fsTabRoutes" class="fs-subtab active" type="button" role="tab" aria-selected="true">Hatlar</button>
+            <button id="fsTabFilter" class="fs-subtab" type="button" role="tab" aria-selected="false">
+              Filtrele<span id="fsFilterCountBadge" class="fs-filter-count" hidden>0</span>
+            </button>
           </div>
-          <div id="fsRouteList" class="fs-route-list"></div>
+          <div id="fsRoutesView" class="fs-subview">
+            <div class="fs-search-wrap">
+              <input
+                id="fsRouteSearch"
+                class="fs-search-input"
+                type="search"
+                placeholder="Hat ara (101, ADÜ, Söke...)"
+                autocomplete="off"
+                aria-label="Hat ara"
+              />
+            </div>
+            <div id="fsRouteList" class="fs-route-list"></div>
+          </div>
+          <div id="fsFilterView" class="fs-subview fs-filter-body" hidden>
+            <div class="fs-filter-field">
+              <label for="fsBusSearch">Plaka / Model / Hat Ara</label>
+              <input
+                id="fsBusSearch"
+                class="fs-search-input"
+                type="search"
+                placeholder="Örn: 638, Kent, 2026..."
+                autocomplete="off"
+              />
+            </div>
+            <div class="fs-filter-field">
+              <span class="fs-filter-label">Araç Tipi</span>
+              <div id="fsTypeFilters" class="fs-type-chips"></div>
+            </div>
+            <div class="fs-filter-field">
+              <label for="fsModelFilter">Model</label>
+              <select id="fsModelFilter" class="fs-filter-select" aria-label="Tam ekran model filtresi">
+                <option value="">Tüm Modeller</option>
+              </select>
+            </div>
+            <div class="fs-filter-field">
+              <label for="fsYearFilter">Model Yılı</label>
+              <select id="fsYearFilter" class="fs-filter-select" aria-label="Tam ekran model yılı filtresi">
+                <option value="">Tüm Yıllar</option>
+              </select>
+            </div>
+            <button id="fsFilterResetBtn" class="fs-reset-btn" type="button" hidden>Filtreleri Temizle</button>
+          </div>
         </aside>
 
         <div id="liveMap" class="live-map" aria-label="Aydın canlı otobüs haritası"></div>
@@ -186,13 +224,26 @@
         </div>
       </div>
 
-      <div class="legend" aria-label="Araç tipi renkleri">
-        <span class="legend-item"><i class="dot dot-18"></i>18 m Körüklü</span>
-        <span class="legend-item"><i class="dot dot-12"></i>12 m Solo</span>
-        <span class="legend-item"><i class="dot dot-10"></i>10 m Otobüs</span>
-        <span class="legend-item"><i class="dot dot-8"></i>8.15 m Midibüs</span>
-        <span class="legend-item"><i class="dot dot-5"></i>5.85 m Minibüs</span>
-      </div>
+      <section class="live-filter-panel" aria-label="Canlı otobüs filtreleme">
+        <div id="liveTypeFilters" class="legend legend-filters" role="group" aria-label="Araç tipine göre filtrele"></div>
+        <div class="live-filter-bar">
+          <input
+            id="liveBusSearch"
+            class="live-filter-input"
+            type="search"
+            placeholder="Plaka, model, hat veya yıl ara..."
+            autocomplete="off"
+            aria-label="Canlı araçlarda ara"
+          />
+          <select id="liveModelFilter" class="live-filter-select" aria-label="Modele göre filtrele">
+            <option value="">Tüm Modeller</option>
+          </select>
+          <select id="liveYearFilter" class="live-filter-select" aria-label="Model yılına göre filtrele">
+            <option value="">Tüm Yıllar</option>
+          </select>
+          <button id="liveFilterResetBtn" class="live-filter-reset" type="button" hidden>Temizle</button>
+        </div>
+      </section>
 
       <div class="live-meta-bar">
         <span id="liveCountInfo">0 aktif araç</span>

@@ -1574,3 +1574,342 @@ body.map-fs-lock {
   border: 1.5px solid #ffffff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
+
+
+/* --- ATOSİS v2: Canlı Takip Otobüs Filtreleme --- */
+.live-filter-panel {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.legend.legend-filters {
+  margin-top: 0;
+  gap: 6px;
+}
+
+.legend-chip {
+  --chip-color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
+}
+
+.legend-chip:hover {
+  border-color: var(--chip-color);
+}
+
+.legend-chip:active {
+  transform: scale(0.97);
+}
+
+.legend-chip.is-zero {
+  opacity: 0.56;
+}
+
+.legend-chip.active {
+  border-color: var(--chip-color);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--chip-color) inset;
+}
+
+.legend-chip .dot {
+  flex-shrink: 0;
+}
+
+.dot-unknown {
+  background: #475569;
+}
+
+.chip-count {
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+
+.legend-chip.active .chip-count {
+  background: var(--chip-color);
+  color: #ffffff;
+}
+
+.live-filter-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+}
+
+.live-filter-input {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 12px;
+  border-radius: 10px;
+  outline: none;
+}
+
+.live-filter-input:focus,
+.live-filter-select:focus {
+  border-color: var(--accent);
+}
+
+.live-filter-select {
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 9px 10px;
+  border-radius: 10px;
+  outline: none;
+  cursor: pointer;
+}
+
+.live-filter-reset {
+  grid-column: 1 / -1;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.live-filter-reset:hover {
+  border-color: var(--accent);
+}
+
+.live-filter-reset[hidden] {
+  display: none;
+}
+
+@media (min-width: 680px) {
+  .live-filter-bar {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+  .live-filter-input {
+    flex: 1.5;
+  }
+  .live-filter-select {
+    flex: 1;
+  }
+}
+
+.empty-reset-btn {
+  margin-top: 10px;
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Tam ekran panel içi Hatlar / Filtrele sekmeleri */
+.fs-panel-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(15, 23, 42, 0.03);
+}
+
+.fs-subtab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.fs-subtab.active {
+  background: #ffffff;
+  opacity: 1;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+.fs-filter-count {
+  font-size: 10px;
+  font-weight: 800;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fs-filter-count[hidden] {
+  display: none;
+}
+
+.filter-active-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
+}
+
+.filter-active-dot[hidden] {
+  display: none;
+}
+
+.fs-subview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  flex: 1;
+}
+
+.fs-subview[hidden] {
+  display: none;
+}
+
+.fs-filter-body {
+  overflow-y: auto;
+  padding: 10px;
+  gap: 10px;
+  overscroll-behavior: contain;
+}
+
+.fs-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fs-filter-field label,
+.fs-filter-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
+.fs-type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.fs-type-chips .legend-chip {
+  font-size: 11px;
+  padding: 5px 8px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+.fs-type-chips .legend-chip.active {
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.fs-type-chips .chip-count {
+  background: rgba(15, 23, 42, 0.08);
+  color: #475569;
+}
+
+.fs-type-chips .legend-chip.active .chip-count {
+  background: var(--chip-color);
+  color: #ffffff;
+}
+
+.fs-filter-select {
+  width: 100%;
+  border: 1px solid rgba(15, 23, 42, 0.15);
+  background: rgba(255, 255, 255, 0.88);
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 9px;
+  outline: none;
+}
+
+.fs-reset-btn {
+  border: 1px solid rgba(37, 99, 235, 0.45);
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.fs-reset-btn[hidden] {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .fs-panel-tabs {
+    border-bottom-color: rgba(148, 163, 184, 0.14);
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .fs-subtab.active {
+    background: rgba(30, 41, 59, 0.96);
+    border-color: rgba(148, 163, 184, 0.25);
+    color: #f8fafc;
+  }
+  .fs-filter-field label,
+  .fs-filter-label {
+    color: #94a3b8;
+  }
+  .fs-type-chips .legend-chip {
+    background: rgba(30, 41, 59, 0.85);
+    color: #f8fafc;
+    border-color: rgba(148, 163, 184, 0.22);
+  }
+  .fs-type-chips .legend-chip.active {
+    background: rgba(59, 130, 246, 0.22);
+  }
+  .fs-type-chips .chip-count {
+    background: rgba(255, 255, 255, 0.1);
+    color: #cbd5e1;
+  }
+  .fs-filter-select {
+    background: rgba(30, 41, 59, 0.9);
+    color: #f8fafc;
+    border-color: rgba(148, 163, 184, 0.24);
+  }
+  .fs-reset-btn {
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.18);
+    border-color: rgba(96, 165, 250, 0.4);
+  }
+}
