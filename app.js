@@ -22,6 +22,15 @@
   countLabel.textContent = `${totalVehicles} araç (${platedCount} plakalı)`;
   fleetToggleLabel.textContent = `Tüm Filo Listesini Gör (${totalVehicles} Araç)`;
 
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function normalize(str) {
     return (str || '')
       .toLocaleUpperCase('tr-TR')
@@ -124,7 +133,7 @@
     if (indexedMatches.length === 0) {
       resultArea.innerHTML = `
         <div class="card empty-state">
-          <strong>"${query}"</strong> ile eşleşen araç bulunamadı.<br/>
+          <strong>"${escapeHtml(query)}"</strong> ile eşleşen araç bulunamadı.<br/>
           <small>Plaka (ör. 09 DJ 638, 700) veya model adı (ör. BMC, Kent, Körüklü) deneyebilirsiniz.</small>
         </div>
       `;
