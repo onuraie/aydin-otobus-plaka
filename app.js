@@ -1,6 +1,4 @@
 (() => {
-  const CUSTOM_STORAGE_KEY = 'atosis_custom_vehicles_v1';
-
   const input = document.getElementById('plateInput');
   const clearBtn = document.getElementById('clearBtn');
   const resultArea = document.getElementById('resultArea');
@@ -11,25 +9,6 @@
   const filterRow = document.getElementById('filterRow');
   const countLabel = document.getElementById('countLabel');
 
-  const addPlateToggle = document.getElementById('addPlateToggle');
-  const addPlateToggleLabel = document.getElementById('addPlateToggleLabel');
-  const addPlatePanel = document.getElementById('addPlatePanel');
-  const addPlateForm = document.getElementById('addPlateForm');
-  const newPlateInput = document.getElementById('newPlateInput');
-  const newModelSelect = document.getElementById('newModelSelect');
-  const newYearInput = document.getElementById('newYearInput');
-  const customModelFields = document.getElementById('customModelFields');
-  const customBrandInput = document.getElementById('customBrandInput');
-  const customModelInput = document.getElementById('customModelInput');
-  const customTipInput = document.getElementById('customTipInput');
-  const deductUnplatedCheck = document.getElementById('deductUnplatedCheck');
-  const addPlateMsg = document.getElementById('addPlateMsg');
-  const customPlatesWrap = document.getElementById('customPlatesWrap');
-  const customPlatesTitle = document.getElementById('customPlatesTitle');
-  const customPlatesList = document.getElementById('customPlatesList');
-  const exportDataJsBtn = document.getElementById('exportDataJsBtn');
-  const clearCustomPlatesBtn = document.getElementById('clearCustomPlatesBtn');
-
   const tabLookup = document.getElementById('tabLookup');
   const tabLive = document.getElementById('tabLive');
   const tabRoutes = document.getElementById('tabRoutes');
@@ -37,8 +16,11 @@
   const panelLive = document.getElementById('panelLive');
   const panelRoutes = document.getElementById('panelRoutes');
 
-  // Keep immutable snapshot of base data.js vehicles
-  const BASE_ARACLAR = ARACLAR.map(v => ({ ...v }));
+  const totalVehicles = ARACLAR.reduce((sum, v) => sum + (v.adet || 1), 0);
+  const platedCount = ARACLAR.filter(v => v.plakaBelli !== false).length;
+
+  countLabel.textContent = `${totalVehicles} araç (${platedCount} plakalı)`;
+  fleetToggleLabel.textContent = `Tüm Filo Listesini Gör (${totalVehicles} Araç)`;
 
   function normalize(str) {
     return (str || '')
@@ -50,158 +32,6 @@
       .replace(/Ö/g, 'O')
       .replace(/Ç/g, 'C')
       .replace(/[^A-Z0-9]/g, '');
-  }
-
-  function formatTurkishPlate(raw) {
-    const clean = normalize(raw);
-    const m = clean.match(/^(\d{2})([A-Z]{1,3})(\d{2,5})$/);
-    if (m) return `${m[1]} ${m[2]} ${m[3]}`;
-    return raw.trim().toLocaleUpperCase('tr-TR').replace(/\s+/g, ' ');
-  }
-
-  function loadCustomVehicles() {
-    try {
-      const raw = localStorage.getItem(CUSTOM_STORAGE_KEY);
-      if (!raw) return [];
-      const arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr : [];
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function saveCustomVehicles(list) {
-    try {
-      localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(list));
-    } catch (_) {}
-  }
-
-  let customVehicles = loadCustomVehicles();
-  let activeFilter = 'Tümü';
-
-  function buildMergedFleet(forExport = false) {
-    const basePlated = BASE_ARACLAR.filter(v => v.plakaBelli !== false).map(v => ({ ...v }));
-    const baseUnplated = BASE_ARACLAR.filter(v => v.plakaBelli === false).map(v => ({ ...v }));
-    const existingNorms = new Set(basePlated.map(v => v.norm));
-
-    const added = [];
-    for (const c of customVehicles) {
-      if (!c.norm || existingNorms.has(c.norm)) continue;
-      existingNorms.add(c.norm);
-      const entry = {
-        plaka: c.plaka,
-        norm: c.norm,
-        marka: c.marka,
-        model: c.model,
-        tip: c.tip || 'Otobüs',
-        yil: c.yil ? Number(c.yil) : 2026,
-        sinif: 'Otobüs',
-        adet: 1,
-        plakaBelli: true
-      };
-      if (!forExport) entry.custom = true;
-      added.push(entry);
-
-      if (c.deductUnplated !== false) {
-        const matchU = baseUnplated.find(
-          u => u.marka === c.marka && u.model === c.model && (u.adet || 0) > 0
-        );
-        if (matchU) matchU.adet -= 1;
-      }
-    }
-
-    return [...basePlated, ...added, ...baseUnplated.filter(u => (u.adet || 0) > 0)];
-  }
-
-  function renderFilterButtons() {
-    const modelOrder = Array.from(new Set(ARACLAR.map(v => `${v.marka} ${v.model}`))).sort((a, b) => a.localeCompare(b, 'tr'));
-    const hasUnplated = ARACLAR.some(v => v.plakaBelli === false);
-    const filters = hasUnplated
-      ? ['Tümü', 'Yeni Alımlar (Plakasız)', ...modelOrder]
-      : ['Tümü', ...modelOrder];
-
-    if (!filters.includes(activeFilter)) activeFilter = 'Tümü';
-
-    filterRow.innerHTML = filters.map(b => `
-      <button type="button" class="filter-btn ${b === activeFilter ? 'active' : ''}" data-filter="${b}">${b}</button>
-    `).join('');
-
-    filterRow.querySelectorAll('.filter-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        activeFilter = btn.dataset.filter;
-        filterRow.querySelectorAll('.filter-btn').forEach(x => x.classList.remove('active'));
-        btn.classList.add('active');
-        renderFleet();
-      });
-    });
-  }
-
-  function renderCustomPlatesSection() {
-    if (!customPlatesWrap || !customPlatesList) return;
-    const baseNorms = new Set(BASE_ARACLAR.filter(v => v.plakaBelli !== false).map(v => v.norm));
-    const activeCustom = customVehicles.filter(c => c.norm && !baseNorms.has(c.norm));
-
-    if (addPlateToggleLabel) {
-      addPlateToggleLabel.textContent = activeCustom.length > 0
-        ? `＋ Yeni Plaka Ekle (${activeCustom.length} yerel kayıt)`
-        : '＋ Yeni Plaka Ekle';
-    }
-
-    if (activeCustom.length === 0) {
-      customPlatesWrap.hidden = true;
-      customPlatesList.innerHTML = '';
-      return;
-    }
-
-    customPlatesWrap.hidden = false;
-    if (customPlatesTitle) {
-      customPlatesTitle.textContent = `Bu Cihazda Eklenenler (${activeCustom.length})`;
-    }
-
-    customPlatesList.innerHTML = activeCustom.map(c => `
-      <div class="custom-plate-row">
-        <div class="custom-plate-info">
-          <span class="custom-plate-badge">${c.plaka}</span>
-          <span>${c.marka} ${c.model} • ${c.yil || 2026}</span>
-        </div>
-        <button type="button" class="custom-del-btn" data-del-norm="${c.norm}" title="Sil">Sil</button>
-      </div>
-    `).join('');
-
-    customPlatesList.querySelectorAll('[data-del-norm]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const target = btn.dataset.delNorm;
-        customVehicles = customVehicles.filter(c => c.norm !== target);
-        saveCustomVehicles(customVehicles);
-        rebuildFleet();
-        if (addPlateMsg) {
-          addPlateMsg.textContent = 'Kayıt silindi.';
-          addPlateMsg.className = 'save-msg';
-        }
-      });
-    });
-  }
-
-  function rebuildFleet() {
-    const merged = buildMergedFleet(false);
-    ARACLAR.length = 0;
-    ARACLAR.push(...merged);
-
-    const totalVehicles = ARACLAR.reduce((sum, v) => sum + (v.adet || 1), 0);
-    const platedCount = ARACLAR.filter(v => v.plakaBelli !== false).length;
-
-    countLabel.textContent = `${totalVehicles} araç (${platedCount} plakalı)`;
-    fleetToggleLabel.textContent = `Tüm Filo Listesini Gör (${totalVehicles} Araç)`;
-
-    renderFilterButtons();
-    renderCustomPlatesSection();
-
-    if (fleetPanel.classList.contains('open')) {
-      renderFleet();
-    }
-    if (input.value.trim()) {
-      handleSearch();
-    }
   }
 
   function findByPlate(plate) {
@@ -229,7 +59,7 @@
     const isUnplated = v.plakaBelli === false;
     const platePill = isUnplated
       ? `<div class="plate-pill unplated">Plaka Belirsiz</div><div class="count-pill">${v.adet} Adet</div>`
-      : `<div class="plate-pill"><span class="mini-tr">TR</span>${v.plaka}</div>${v.custom ? '<div class="count-pill local-pill">Yerel Kayıt</div>' : ''}`;
+      : `<div class="plate-pill"><span class="mini-tr">TR</span>${v.plaka}</div>`;
 
     return `
       <div class="card card-exact" role="region" aria-live="polite">
@@ -270,7 +100,7 @@
       <button type="button" class="list-item ${isUnplated ? 'group-item' : ''}" data-idx="${idx}">
         ${leftHtml}
         <div class="item-info">
-          <div class="item-brand">${v.marka} ${v.model}${v.custom ? ' <span class="local-dot">• Yerel</span>' : ''}</div>
+          <div class="item-brand">${v.marka} ${v.model}</div>
           <div class="item-sub">${v.tip || v.sinif} • ${yearText(v)}</div>
         </div>
       </button>
@@ -394,7 +224,7 @@
     input.focus();
   });
 
-  document.querySelectorAll('#panelLookup .quick-chips .chip').forEach(chip => {
+  document.querySelectorAll('.chip').forEach(chip => {
     chip.addEventListener('click', () => {
       input.value = chip.dataset.q;
       handleSearch();
@@ -403,6 +233,10 @@
   });
 
   // Fleet browser
+  let activeFilter = 'Tümü';
+  const modelOrder = Array.from(new Set(ARACLAR.map(v => `${v.marka} ${v.model}`))).sort((a, b) => a.localeCompare(b, 'tr'));
+  const filters = ['Tümü', 'Yeni Alımlar (Plakasız)', ...modelOrder];
+
   function renderFleet() {
     const indexed = [];
     ARACLAR.forEach((v, idx) => {
@@ -424,118 +258,25 @@
     bindListClicks(fleetList);
   }
 
+  filterRow.innerHTML = filters.map(b => `
+    <button type="button" class="filter-btn ${b === 'Tümü' ? 'active' : ''}" data-filter="${b}">${b}</button>
+  `).join('');
+
+  filterRow.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeFilter = btn.dataset.filter;
+      filterRow.querySelectorAll('.filter-btn').forEach(x => x.classList.remove('active'));
+      btn.classList.add('active');
+      renderFleet();
+    });
+  });
+
   fleetToggle.addEventListener('click', () => {
     const isOpen = fleetPanel.classList.toggle('open');
     fleetToggle.setAttribute('aria-expanded', String(isOpen));
     fleetToggle.querySelector('.arrow').textContent = isOpen ? '▲' : '▼';
-    if (isOpen) renderFleet();
+    if (isOpen && !fleetList.innerHTML) renderFleet();
   });
-
-  // Manual Plate Entry Events
-  if (addPlateToggle && addPlatePanel) {
-    addPlateToggle.addEventListener('click', () => {
-      const isOpen = addPlatePanel.classList.toggle('open');
-      addPlateToggle.setAttribute('aria-expanded', String(isOpen));
-      addPlateToggle.querySelector('.arrow').textContent = isOpen ? '▲' : '▼';
-      if (isOpen && newPlateInput) newPlateInput.focus();
-    });
-  }
-
-  if (newModelSelect && customModelFields) {
-    newModelSelect.addEventListener('change', () => {
-      const isCustom = newModelSelect.value === 'CUSTOM';
-      customModelFields.hidden = !isCustom;
-      if (deductUnplatedCheck) {
-        const val = newModelSelect.value;
-        deductUnplatedCheck.checked = val.startsWith('BMC|PROCITY 12') || val.startsWith('Otokar|Kent LF');
-      }
-    });
-  }
-
-  if (addPlateForm) {
-    addPlateForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const rawPlate = (newPlateInput ? newPlateInput.value : '').trim();
-      const norm = normalize(rawPlate);
-      if (norm.length < 5) {
-        addPlateMsg.textContent = 'Geçerli bir plaka girin (ör. 09 DB 123).';
-        addPlateMsg.className = 'save-msg err';
-        return;
-      }
-
-      if (findByPlate(norm)) {
-        addPlateMsg.textContent = 'Bu plaka zaten listede mevcut.';
-        addPlateMsg.className = 'save-msg err';
-        return;
-      }
-
-      let marka = '';
-      let model = '';
-      let tip = 'Otobüs';
-
-      if (newModelSelect.value === 'CUSTOM') {
-        marka = (customBrandInput.value || '').trim();
-        model = (customModelInput.value || '').trim();
-        tip = (customTipInput.value || '').trim() || 'Otobüs';
-        if (!marka || !model) {
-          addPlateMsg.textContent = 'Marka ve model alanlarını doldurun.';
-          addPlateMsg.className = 'save-msg err';
-          return;
-        }
-      } else {
-        [marka, model, tip] = newModelSelect.value.split('|');
-      }
-
-      const yil = Number(newYearInput ? newYearInput.value : 2026) || 2026;
-      const plaka = formatTurkishPlate(rawPlate);
-      const deductUnplated = Boolean(deductUnplatedCheck && deductUnplatedCheck.checked);
-
-      customVehicles.push({ plaka, norm, marka, model, tip, yil, deductUnplated });
-      saveCustomVehicles(customVehicles);
-      rebuildFleet();
-
-      newPlateInput.value = '';
-      newPlateInput.focus();
-      addPlateMsg.textContent = `✓ ${plaka} (${marka} ${model}) eklendi!`;
-      addPlateMsg.className = 'save-msg ok';
-    });
-  }
-
-  if (exportDataJsBtn) {
-    exportDataJsBtn.addEventListener('click', () => {
-      const merged = buildMergedFleet(true);
-      const content = `const ARACLAR = ${JSON.stringify(merged)};\n`;
-      const blob = new Blob([content], { type: 'application/javascript;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'data.js';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      if (addPlateMsg) {
-        addPlateMsg.textContent = '✓ Güncel data.js indirildi.';
-        addPlateMsg.className = 'save-msg ok';
-      }
-    });
-  }
-
-  if (clearCustomPlatesBtn) {
-    clearCustomPlatesBtn.addEventListener('click', () => {
-      if (!confirm('Bu cihazda elle eklenen tüm yerel plakalar silinsin mi?')) return;
-      customVehicles = [];
-      saveCustomVehicles(customVehicles);
-      rebuildFleet();
-      if (addPlateMsg) {
-        addPlateMsg.textContent = 'Yerel kayıtlar temizlendi.';
-        addPlateMsg.className = 'save-msg';
-      }
-    });
-  }
-
-  // Initial fleet build (merges data.js + localStorage)
-  rebuildFleet();
 
   // Expose helper API for live.js
   window.ATOSIS = {
