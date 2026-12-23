@@ -16,6 +16,9 @@
   const guideStopCount = document.getElementById('guideStopCount');
   const guideSchematic = document.getElementById('guideSchematic');
   const guideStatusNote = document.getElementById('guideStatusNote');
+  const guideOverrideBar = document.getElementById('guideOverrideBar');
+  const guideOverrideText = document.getElementById('guideOverrideText');
+  const guideOverrideToggleBtn = document.getElementById('guideOverrideToggleBtn');
   const guideMapWrap = document.getElementById('guideMapWrap');
   const guideFullscreenBtn = document.getElementById('guideFullscreenBtn');
   const guideFullscreenIcon = document.getElementById('guideFullscreenIcon');
@@ -242,13 +245,34 @@
               }
             });
           });
+          let anyPatched = false;
+          let overrideSummary = '';
+          const variantsWithOverride = await Promise.all(
+            data.variants.map(async v => {
+              const rawLines = Array.isArray(v.lines) ? v.lines : [];
+              let patchedLines = rawLines;
+              let isPatched = false;
+              if (window.ATOSIS_ROUTE_OVERRIDES && rawLines.length > 0) {
+                const res = await window.ATOSIS_ROUTE_OVERRIDES.patchLines(code, rawLines, true);
+                if (res.patched) {
+                  patchedLines = res.lines;
+                  isPatched = true;
+                  anyPatched = true;
+                  overrideSummary = res.summary || '';
+                }
+              }
+              return { ...v, rawLines, patchedLines, isPatched };
+            })
+          );
           const model = {
             isAyban: false,
             code,
             name: data.name || routeName,
             sub: routeGroup,
             color: '#2563eb',
-            variants: data.variants
+            hasOverride: anyPatched,
+            overrideSummary,
+            variants: variantsWithOverride
           };
           routeCache.set(code, model);
           return model;
@@ -262,18 +286,34 @@
       if (resp.ok) {
         const data = await resp.json();
         if (data.ok && Array.isArray(data.lines) && data.lines.length > 0) {
+          let patchedLines = data.lines;
+          let isPatched = false;
+          let overrideSummary = '';
+          if (window.ATOSIS_ROUTE_OVERRIDES) {
+            const res = await window.ATOSIS_ROUTE_OVERRIDES.patchLines(code, data.lines, true);
+            if (res.patched) {
+              patchedLines = res.lines;
+              isPatched = true;
+              overrideSummary = res.summary || '';
+            }
+          }
           return {
             isAyban: false,
             code,
             name: data.name || routeName,
             sub: routeGroup,
             color: '#2563eb',
+            hasOverride: isPatched,
+            overrideSummary,
             warning: 'Durak listesi ve Gidiş/Dönüş ayrımı için Vercel köprüsüne /route-detail güncellemesini yükleyin. Şu an yalnızca güzergâh çizgisi gösteriliyor.',
             variants: [{
               id: 'fallback',
               direction: 'Güzergâh',
               title: routeName,
               lines: data.lines,
+              rawLines: data.lines,
+              patchedLines,
+              isPatched,
               stops: []
             }]
           };
@@ -351,6 +391,21 @@
 
     if (guideTitle) guideTitle.textContent = model.name;
     if (guideSub) guideSub.textContent = model.sub || '';
+    const overrideOn = window.ATOSIS_ROUTE_OVERRIDES ? window.ATOSIS_ROUTE_OVERRIDES.isEnabled() : false;
+    const canOverride = Boolean(!model.isAyban && model.hasOverride);
+    if (guideOverrideBar && guideOverrideText && guideOverrideToggleBtn) {
+      if (canOverride) {
+        guideOverrideBar.hidden = false;
+        guideOverrideBar.classList.toggle('is-raw', !overrideOn);
+        guideOverrideText.innerHTML = overrideOn
+          ? `<strong>Yeni Dörtyol Düzeltmesi Aktif:</strong> ${model.overrideSummary || 'Güncel kavşak geçişi'} <small>(durak listesi ASİS'ten gelir)</small>`
+          : `<strong>Ham ASİS Çizgisi Gösteriliyor</strong> <small>(Yeni Dörtyol kapalıykenki eski çizgi)</small>`;
+        guideOverrideToggleBtn.textContent = overrideOn ? "Ham ASİS'i Gör" : 'Düzeltmeyi Aç';
+      } else {
+        guideOverrideBar.hidden = true;
+      }
+    }
+
     if (guideStatusNote) {
       if (model.warning) {
         guideStatusNote.hidden = false;
@@ -372,8 +427,11 @@
 
       const boundsGroup = L.featureGroup();
       const color = model.color || '#2563eb';
+      const activeLines = (overrideOn && variant.isPatched && variant.patchedLines)
+        ? variant.patchedLines
+        : (variant.rawLines || variant.lines || []);
 
-      (variant.lines || []).forEach(pts => {
+      activeLines.forEach(pts => {
         if (Array.isArray(pts) && pts.length > 1) {
           L.polyline(pts, {
             color,
@@ -626,6 +684,16 @@
 
   if (guideQuickAybanBtn) {
     guideQuickAybanBtn.addEventListener('click', () => openRoute('AYBAN', 0));
+  }
+
+  if (guideOverrideToggleBtn) {
+    guideOverrideToggleBtn.addEventListener('click', () => {
+      if (!window.ATOSIS_ROUTE_OVERRIDES) return;
+      const next = !window.ATOSIS_ROUTE_OVERRIDES.isEnabled();
+      window.ATOSIS_ROUTE_OVERRIDES.setEnabled(next);
+      document.dispatchEvent(new CustomEvent('atosis:route-override-changed', { detail: { enabled: next } }));
+      renderActiveVariant(false, activeStopKey);
+    });
   }
 
   if (guideStopSearch) {

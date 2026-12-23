@@ -858,8 +858,13 @@
         if (resp.ok) {
           const data = await resp.json();
           if (data.ok && Array.isArray(data.lines) && data.lines.length > 0) {
-            cacheAlignedRoutePolyline(hat, data.lines);
-            data.lines.forEach(pts => {
+            let finalLines = data.lines;
+            if (!isAyban && window.ATOSIS_ROUTE_OVERRIDES) {
+              const patched = await window.ATOSIS_ROUTE_OVERRIDES.patchLines(hat, data.lines);
+              finalLines = patched.lines;
+            }
+            cacheAlignedRoutePolyline(hat, finalLines);
+            finalLines.forEach(pts => {
               L.polyline(pts, {
                 color: lineColor,
                 weight: isAyban ? 5 : 4,
@@ -1548,6 +1553,11 @@
     if (isFullscreen) exitFullscreen();
     if (appShell) appShell.classList.remove('is-live-view');
     stopPolling();
+  });
+
+  document.addEventListener('atosis:route-override-changed', () => {
+    drawnRouteKey = '';
+    if (isLiveTabActive) fetchAndRender(false);
   });
 
   window.addEventListener('online', () => {
