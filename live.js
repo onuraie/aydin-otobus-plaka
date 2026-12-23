@@ -87,6 +87,96 @@
   let lastIsDemo = false;
   let hasLoadedOnce = false;
 
+  // Araç yön (heading) takibi: GPS hareketinden gerçek zamanlı açı hesabı + son bilinen yönü koruma
+  const vehicleMotion = new Map();
+
+  function haversineMeters(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const toRad = d => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function calcBearing(lat1, lng1, lat2, lng2) {
+    const toRad = d => (d * Math.PI) / 180;
+    const toDeg = r => (r * 180) / Math.PI;
+    const phi1 = toRad(lat1);
+    const phi2 = toRad(lat2);
+    const dLon = toRad(lng2 - lng1);
+    const y = Math.sin(dLon) * Math.cos(phi2);
+    const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLon);
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  }
+
+  function getCompassInfo(deg) {
+    if (!Number.isFinite(deg)) return null;
+    const dirs = [
+      { short: 'K', label: 'Kuzey' },
+      { short: 'KD', label: 'Kuzeydoğu' },
+      { short: 'D', label: 'Doğu' },
+      { short: 'GD', label: 'Güneydoğu' },
+      { short: 'G', label: 'Güney' },
+      { short: 'GB', label: 'Güneybatı' },
+      { short: 'B', label: 'Batı' },
+      { short: 'KB', label: 'Kuzeybatı' }
+    ];
+    const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+    return dirs[idx];
+  }
+
+  function renderDirArrowSvg(deg, size = 11) {
+    const angle = Math.round(((deg % 360) + 360) % 360);
+    return `<svg class="bus-dir-arrow" viewBox="0 0 16 16" width="${size}" height="${size}" style="transform:rotate(${angle}deg)" aria-hidden="true"><path d="M8 1.5L13.2 13.5L8 10.6L2.8 13.5L8 1.5Z" fill="currentColor"/></svg>`;
+  }
+
+  function trackVehicleHeadings(vehicles) {
+    const now = Date.now();
+    vehicles.forEach(v => {
+      const key = normText(v.plaka) || `${v.hat}-${v.lat.toFixed(4)}-${v.lng.toFixed(4)}`;
+      const prev = vehicleMotion.get(key);
+      const apiHeading = Number.isFinite(v.yonAci) ? ((v.yonAci % 360) + 360) % 360 : null;
+
+      let heading = null;
+      if (!prev) {
+        heading = apiHeading;
+        vehicleMotion.set(key, { lat: v.lat, lng: v.lng, heading, updatedAt: now });
+      } else {
+        const dist = haversineMeters(prev.lat, prev.lng, v.lat, v.lng);
+        if (dist >= 12 && dist < 5000) {
+          heading = calcBearing(prev.lat, prev.lng, v.lat, v.lng);
+          prev.lat = v.lat;
+          prev.lng = v.lng;
+          prev.heading = heading;
+          prev.updatedAt = now;
+        } else if (dist >= 5000) {
+          heading = apiHeading !== null ? apiHeading : prev.heading;
+          prev.lat = v.lat;
+          prev.lng = v.lng;
+          prev.heading = heading;
+          prev.updatedAt = now;
+        } else {
+          // Araç durakta veya trafikte sabit: varsa API açısını, yoksa son hareket açısını koru
+          heading = (apiHeading !== null && apiHeading !== 0) ? apiHeading : (prev.heading !== null ? prev.heading : apiHeading);
+          prev.heading = heading;
+          prev.updatedAt = now;
+        }
+      }
+      v.heading = heading;
+    });
+
+    // Eski kayıtları temizle (30 dk)
+    if (vehicleMotion.size > 350) {
+      for (const [k, rec] of vehicleMotion.entries()) {
+        if (now - rec.updatedAt > 1800000) vehicleMotion.delete(k);
+      }
+    }
+  }
+
   // Aktif araç filtre durumu (normal & tam ekran senkronize)
   const filterState = {
     query: '',
@@ -209,19 +299,19 @@
 
     const parts = [];
 
-    if (!q || 'efeler şehir içi 12 hat'.includes(q)) {
-      parts.push(`
-        <button type="button" class="fs-route-item${current === 'efeler' ? ' active' : ''}" data-fs-hat="efeler">
-          <span class="fs-route-code">EFL</span>
-          <span class="fs-route-name">Efeler Şehir İçi (101–112)</span>
-        </button>
-      `);
-    }
     if (!q || 'tüm aydın 39 hat hepsi'.includes(q)) {
       parts.push(`
         <button type="button" class="fs-route-item${current === 'all' ? ' active' : ''}" data-fs-hat="all">
           <span class="fs-route-code">TÜM</span>
           <span class="fs-route-name">Tüm Aydın (39 Hat)</span>
+        </button>
+      `);
+    }
+    if (!q || 'efeler şehir içi 12 hat'.includes(q)) {
+      parts.push(`
+        <button type="button" class="fs-route-item${current === 'efeler' ? ' active' : ''}" data-fs-hat="efeler">
+          <span class="fs-route-code">EFL</span>
+          <span class="fs-route-name">Efeler Şehir İçi (101–112)</span>
         </button>
       `);
     }
@@ -361,7 +451,7 @@
   }
 
   function getSelectedHat() {
-    return lineSelect ? lineSelect.value : 'efeler';
+    return lineSelect ? lineSelect.value : 'all';
   }
 
   function setBanner(type, title, desc) {
@@ -625,7 +715,14 @@
       const hizVal = item.hiz ?? item.speed ?? item.Hiz;
       const hiz = hizVal !== undefined && hizVal !== null && hizVal !== '' ? Math.round(Number(hizVal)) : null;
 
-      return { plaka, hat, hatAdi, lat, lng, hiz, editDate };
+      const angleRaw = item.yonAci ?? item.heading ?? item.aci ?? item.Aci ?? item.angle ?? item.bearing ?? item.course;
+      const angleNum = (angleRaw !== undefined && angleRaw !== null && angleRaw !== '')
+        ? Number(String(angleRaw).replace(',', '.'))
+        : NaN;
+      const yonAci = Number.isFinite(angleNum) && angleNum >= 0 && angleNum <= 360 ? Math.round(angleNum) % 360 : null;
+      const yon = String(item.yon ?? item.yonAdi ?? item.direction ?? '').trim();
+
+      return { plaka, hat, hatAdi, lat, lng, hiz, editDate, yonAci, yon };
     }).filter(Boolean);
   }
 
@@ -634,6 +731,10 @@
     const tip = matched ? (matched.tip || matched.sinif) : 'Kayıtsız Araç';
     const color = window.ATOSIS ? window.ATOSIS.getTypeColor(tip) : '#475569';
     const modelKey = matched ? `${matched.marka} ${matched.model}` : 'Kayıtsız Araç';
+    const heading = Number.isFinite(liveItem.heading)
+      ? liveItem.heading
+      : (Number.isFinite(liveItem.yonAci) ? liveItem.yonAci : null);
+    const compass = heading !== null ? getCompassInfo(heading) : null;
     return {
       ...liveItem,
       plaka: matched ? matched.plaka : liveItem.plaka,
@@ -644,6 +745,8 @@
       tip,
       typeKey: getTypeKey(tip),
       color,
+      heading,
+      compass,
       matched: Boolean(matched)
     };
   }
@@ -816,15 +919,30 @@
 
       list.forEach(v => {
         bounds.push([v.lat, v.lng]);
+        const dirBadgeHtml = v.heading !== null
+          ? `<span class="bus-dir-badge" title="Yön: ${escapeHtml(v.compass.label)} (${Math.round(v.heading)}°)">${renderDirArrowSvg(v.heading, 11)}</span>`
+          : '';
         const icon = L.divIcon({
           className: 'bus-marker-wrap',
           html: `<div class="bus-marker" style="background:${v.color}">
                    <span class="bus-marker-line">${escapeHtml(v.hat)}</span>
                    <span>${escapeHtml(v.plaka.replace(/^09\s*/, ''))}</span>
+                   ${dirBadgeHtml}
                  </div>`,
-          iconSize: [100, 28],
-          iconAnchor: [50, 14]
+          iconSize: [118, 28],
+          iconAnchor: [59, 14]
         });
+
+        let dirPopupText = '';
+        if (v.heading !== null) {
+          const degStr = `${Math.round(v.heading)}°`;
+          const compassHtml = `<span class="dir-inline">${renderDirArrowSvg(v.heading, 12)} ${escapeHtml(v.compass.label)} (${degStr})</span>`;
+          dirPopupText = v.yon ? `${escapeHtml(v.yon)} • ${compassHtml}` : compassHtml;
+        } else if (v.yon) {
+          dirPopupText = escapeHtml(v.yon);
+        } else {
+          dirPopupText = '<span class="dir-pending">Hareket bekleniyor...</span>';
+        }
 
         const popupHtml = `
           <div class="popup-card">
@@ -832,7 +950,8 @@
             <div class="popup-model">${escapeHtml(v.marka)} ${escapeHtml(v.model)}</div>
             <div class="popup-meta">
               <strong>Tip:</strong> ${escapeHtml(v.tip)}<br/>
-              <strong>Hat:</strong> ${escapeHtml(v.hatAdi || v.hat)}${v.yil ? `<br/><strong>Yıl:</strong> ${escapeHtml(v.yil)}` : ''}${v.hiz !== null ? ` • <strong>Hız:</strong> ${escapeHtml(v.hiz)} km/s` : ''}${v.editDate ? `<br/><strong>GPS:</strong> ${escapeHtml(v.editDate)}` : ''}
+              <strong>Hat:</strong> ${escapeHtml(v.hatAdi || v.hat)}<br/>
+              <strong>Yön:</strong> ${dirPopupText}${v.yil ? `<br/><strong>Yıl:</strong> ${escapeHtml(v.yil)}` : ''}${v.hiz !== null ? ` • <strong>Hız:</strong> ${escapeHtml(v.hiz)} km/s` : ''}${v.editDate ? `<br/><strong>GPS:</strong> ${escapeHtml(v.editDate)}` : ''}
             </div>
             ${v.matched ? `<button type="button" class="popup-btn" data-open-plate="${escapeHtml(v.plaka)}">Plaka Sorguda Aç</button>` : ''}
           </div>
@@ -886,7 +1005,11 @@
       return;
     }
 
-    liveBusList.innerHTML = list.map((v, i) => `
+    liveBusList.innerHTML = list.map((v, i) => {
+      const dirInline = v.heading !== null
+        ? ` • <span class="dir-inline-chip" title="${escapeHtml(v.compass.label)} (${Math.round(v.heading)}°)">${renderDirArrowSvg(v.heading, 11)} ${escapeHtml(v.compass.short)}</span>`
+        : (v.yon ? ` • ${escapeHtml(v.yon)}` : '');
+      return `
       <button type="button" class="list-item" data-live-idx="${i}">
         <div class="item-left">
           <span class="item-plate">${escapeHtml(v.plaka)}</span>
@@ -894,10 +1017,11 @@
         </div>
         <div class="item-info">
           <div class="item-brand">${escapeHtml(v.marka)} ${escapeHtml(v.model)}</div>
-          <div class="item-sub">${v.yil ? escapeHtml(v.yil) : 'Yeni/Diğer'}${v.hiz !== null ? ` • ${escapeHtml(v.hiz)} km/s` : ''}</div>
+          <div class="item-sub">${v.yil ? escapeHtml(v.yil) : 'Yeni/Diğer'}${v.hiz !== null ? ` • ${escapeHtml(v.hiz)} km/s` : ''}${dirInline}</div>
         </div>
       </button>
-    `).join('');
+    `;
+    }).join('');
 
     liveBusList.querySelectorAll('[data-live-idx]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -920,17 +1044,24 @@
       drawnRouteKey = '';
       setBanner('demo', 'Önizleme Modu', 'Canlı GPS için köprü adresini Ayarlar üzerinden bağlayabilirsiniz.');
       const demoVehicles = DEMO_FLEET.map((bus, idx) => {
-        const pt = bus.path[(demoStep + idx) % bus.path.length];
+        const curIdx = (demoStep + idx) % bus.path.length;
+        const nextIdx = (curIdx + 1) % bus.path.length;
+        const pt = bus.path[curIdx];
+        const nextPt = bus.path[nextIdx];
+        const yonAci = Math.round(calcBearing(pt[0], pt[1], nextPt[0], nextPt[1]));
         return {
           plaka: bus.plaka,
           hat: bus.hat,
           hatAdi: bus.hatAdi,
           lat: pt[0],
           lng: pt[1],
-          hiz: bus.hiz + ((demoStep + idx) % 5) - 2
+          hiz: bus.hiz + ((demoStep + idx) % 5) - 2,
+          yonAci,
+          yon: ''
         };
       });
       demoStep += 1;
+      trackVehicleHeadings(demoVehicles);
       lastRawVehicles = demoVehicles;
       lastIsDemo = true;
       hasLoadedOnce = true;
@@ -948,6 +1079,7 @@
       const json = await resp.json();
       if (json.ok === false) throw new Error(json.error || 'ASİS hatası');
       const vehicles = normalizeLivePayload(json);
+      trackVehicleHeadings(vehicles);
       setBanner('live', 'Canlı Bağlantı Aktif', 'Aydın Aykart / ASİS canlı GPS akışı');
       lastRawVehicles = vehicles;
       lastIsDemo = false;

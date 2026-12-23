@@ -732,6 +732,10 @@ html, body {
 .bus-marker-wrap {
   background: transparent;
   border: none;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  overflow: visible !important;
 }
 
 .bus-marker {
@@ -1912,4 +1916,53 @@ body.map-fs-lock {
     background: rgba(59, 130, 246, 0.18);
     border-color: rgba(96, 165, 250, 0.4);
   }
+}
+
+
+/* --- ATOSİS v2: Canlı Otobüs Yön Oku & Pusula Göstergesi --- */
+.bus-dir-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0f172a;
+  flex-shrink: 0;
+  margin-left: 1px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+.bus-dir-arrow {
+  display: block;
+  transform-origin: center center;
+  transition: transform 0.35s ease;
+}
+
+.dir-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: #0f172a;
+  vertical-align: middle;
+}
+
+.dir-inline .bus-dir-arrow {
+  color: #2563eb;
+}
+
+.dir-pending {
+  color: #64748b;
+  font-style: italic;
+}
+
+.dir-inline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 800;
+  color: var(--accent);
+  vertical-align: middle;
 }

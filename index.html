@@ -125,21 +125,21 @@
 
       <div class="live-controls">
         <select id="lineSelect" class="line-select" aria-label="Aydın otobüs hattı seçin">
+          <option value="all" selected>Tüm Aydın (39 Hat)</option>
           <option value="efeler">Efeler Şehir İçi (101–112)</option>
-          <option value="all">Tüm Aydın (39 Hat)</option>
         </select>
         <button id="refreshLiveBtn" class="icon-action-btn" type="button" title="Yenile">↻ Yenile</button>
       </div>
 
       <div id="liveLineChips" class="quick-chips live-line-chips" aria-label="Hızlı hat seçimi">
-        <button type="button" class="chip active-chip" data-hat="efeler">Efeler (12 Hat)</button>
+        <button type="button" class="chip active-chip" data-hat="all">Tüm Aydın</button>
+        <button type="button" class="chip" data-hat="efeler">Efeler (12 Hat)</button>
         <button type="button" class="chip" data-hat="101">101</button>
         <button type="button" class="chip" data-hat="102">102</button>
         <button type="button" class="chip" data-hat="104">104</button>
         <button type="button" class="chip" data-hat="109">109</button>
         <button type="button" class="chip" data-hat="112">112</button>
         <button type="button" class="chip" data-hat="402">402</button>
-        <button type="button" class="chip" data-hat="all">Tüm Aydın</button>
       </div>
 
       <div id="mapWrap" class="map-wrap">
