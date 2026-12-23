@@ -87,8 +87,15 @@
   let lastIsDemo = false;
   let hasLoadedOnce = false;
 
-  // Araç yön (heading) takibi: GPS hareketinden gerçek zamanlı açı hesabı + son bilinen yönü koruma
+  // Araç yön (heading) ve hat istikamet (Gidiş / Dönüş) takibi
   const vehicleMotion = new Map();
+  const routeGeoCache = new Map(); // hatKodu -> from->to yönünde sıralı [lat, lng] dizisi
+
+  function findRouteMeta(code) {
+    if (typeof AYDIN_HATLARI === 'undefined' || !code) return null;
+    const raw = String(code).trim();
+    return AYDIN_HATLARI.find(r => r.code === raw) || null;
+  }
 
   function haversineMeters(lat1, lng1, lat2, lng2) {
     const R = 6371000;
@@ -111,6 +118,87 @@
     const y = Math.sin(dLon) * Math.cos(phi2);
     const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLon);
     return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  }
+
+  function projectOntoPolyline(lat, lng, pts) {
+    if (!Array.isArray(pts) || pts.length < 2) return null;
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+    let best = null;
+    let cum = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const segLen = haversineMeters(a[0], a[1], b[0], b[1]);
+      if (segLen < 1) continue;
+      const ax = a[1] * cosLat;
+      const ay = a[0];
+      const bx = b[1] * cosLat;
+      const by = b[0];
+      const px = lng * cosLat;
+      const py = lat;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const denom = dx * dx + dy * dy;
+      const t = denom === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / denom));
+      const projLat = a[0] + t * (b[0] - a[0]);
+      const projLng = a[1] + t * (b[1] - a[1]);
+      const dist = haversineMeters(lat, lng, projLat, projLng);
+      const s = cum + t * segLen;
+      if (!best || dist < best.dist) {
+        best = { dist, s, segBearing: calcBearing(a[0], a[1], b[0], b[1]) };
+      }
+      cum += segLen;
+    }
+    return best;
+  }
+
+  function cacheAlignedRoutePolyline(hatCode, lines) {
+    if (!hatCode || !Array.isArray(lines) || lines.length === 0) return;
+    const meta = findRouteMeta(hatCode);
+    if (!meta || meta.ring || !Array.isArray(meta.corridor) || meta.corridor.length < 2) return;
+
+    // En uzun kesintisiz polyline parçasını seç ve corridor (from -> to) yönüyle hizala
+    let longest = lines[0];
+    for (const part of lines) {
+      if (Array.isArray(part) && part.length > longest.length) longest = part;
+    }
+    if (!Array.isArray(longest) || longest.length < 2) return;
+
+    // Performans için çok yoğun çizgileri hafif seyrelt (~300 noktaya kadar)
+    const step = Math.max(1, Math.floor(longest.length / 300));
+    const sampled = [];
+    for (let i = 0; i < longest.length; i += step) sampled.push(longest[i]);
+    const lastPt = longest[longest.length - 1];
+    if (sampled[sampled.length - 1] !== lastPt) sampled.push(lastPt);
+
+    const corStart = meta.corridor[0];
+    const corEnd = meta.corridor[meta.corridor.length - 1];
+    const first = sampled[0];
+    const last = sampled[sampled.length - 1];
+    const scoreDirect = haversineMeters(first[0], first[1], corStart[0], corStart[1]) +
+                        haversineMeters(last[0], last[1], corEnd[0], corEnd[1]);
+    const scoreRev    = haversineMeters(first[0], first[1], corEnd[0], corEnd[1]) +
+                        haversineMeters(last[0], last[1], corStart[0], corStart[1]);
+
+    const aligned = scoreRev < scoreDirect ? [...sampled].reverse() : sampled;
+    routeGeoCache.set(hatCode, aligned);
+
+    // Bu hattaki araçların eski corridor mesafesini sıfırla (ölçek sıçraması olmasın)
+    for (const rec of vehicleMotion.values()) {
+      if (rec.hat === hatCode) {
+        rec.routeS = null;
+        rec.geoMode = 'asis';
+      }
+    }
+  }
+
+  function getRoutePolyline(hatCode) {
+    if (routeGeoCache.has(hatCode)) return { pts: routeGeoCache.get(hatCode), mode: 'asis' };
+    const meta = findRouteMeta(hatCode);
+    if (meta && Array.isArray(meta.corridor) && meta.corridor.length >= 2) {
+      return { pts: meta.corridor, mode: 'corridor' };
+    }
+    return null;
   }
 
   function getCompassInfo(deg) {
@@ -140,36 +228,105 @@
       const key = normText(v.plaka) || `${v.hat}-${v.lat.toFixed(4)}-${v.lng.toFixed(4)}`;
       const prev = vehicleMotion.get(key);
       const apiHeading = Number.isFinite(v.yonAci) ? ((v.yonAci % 360) + 360) % 360 : null;
+      const routeMeta = findRouteMeta(v.hat);
+      const polyInfo = routeMeta && !routeMeta.ring ? getRoutePolyline(routeMeta.code) : null;
+      const proj = polyInfo ? projectOntoPolyline(v.lat, v.lng, polyInfo.pts) : null;
 
       let heading = null;
+      let destDir = null;
+
       if (!prev) {
         heading = apiHeading;
-        vehicleMotion.set(key, { lat: v.lat, lng: v.lng, heading, updatedAt: now });
+        if (routeMeta?.ring) {
+          destDir = 'ring';
+        } else if (heading !== null && proj) {
+          const dot = Math.cos(((heading - proj.segBearing) * Math.PI) / 180);
+          if (dot >= 0.45) destDir = 'to';
+          else if (dot <= -0.45) destDir = 'from';
+        }
+        vehicleMotion.set(key, {
+          hat: v.hat,
+          lat: v.lat,
+          lng: v.lng,
+          heading,
+          destDir,
+          routeS: proj ? proj.s : null,
+          geoMode: polyInfo ? polyInfo.mode : '',
+          oppCount: 0,
+          updatedAt: now
+        });
       } else {
+        // Hat değiştiyse eski hattın istikametini sıfırla
+        if (prev.hat !== v.hat) {
+          prev.hat = v.hat;
+          prev.destDir = routeMeta?.ring ? 'ring' : null;
+          prev.routeS = proj ? proj.s : null;
+          prev.geoMode = polyInfo ? polyInfo.mode : '';
+          prev.oppCount = 0;
+        }
+
         const dist = haversineMeters(prev.lat, prev.lng, v.lat, v.lng);
         if (dist >= 12 && dist < 5000) {
           heading = calcBearing(prev.lat, prev.lng, v.lat, v.lng);
           prev.lat = v.lat;
           prev.lng = v.lng;
           prev.heading = heading;
-          prev.updatedAt = now;
         } else if (dist >= 5000) {
           heading = apiHeading !== null ? apiHeading : prev.heading;
           prev.lat = v.lat;
           prev.lng = v.lng;
           prev.heading = heading;
-          prev.updatedAt = now;
+          prev.routeS = proj ? proj.s : null;
         } else {
-          // Araç durakta veya trafikte sabit: varsa API açısını, yoksa son hareket açısını koru
           heading = (apiHeading !== null && apiHeading !== 0) ? apiHeading : (prev.heading !== null ? prev.heading : apiHeading);
           prev.heading = heading;
-          prev.updatedAt = now;
         }
+
+        if (routeMeta?.ring) {
+          prev.destDir = 'ring';
+        } else if (proj) {
+          const sameGeoMode = prev.geoMode === (polyInfo ? polyInfo.mode : '');
+          let candidate = null;
+
+          // 1. Öncelik: Hat koridoru boyunca ilerleme (en güvenilir yöntem)
+          if (sameGeoMode && prev.routeS !== null) {
+            const ds = proj.s - prev.routeS;
+            if (Math.abs(ds) >= 22 && Math.abs(ds) < 6000) {
+              candidate = ds > 0 ? 'to' : 'from';
+              if (!prev.destDir || prev.destDir === candidate) {
+                prev.destDir = candidate;
+                prev.oppCount = 0;
+              } else {
+                // Mevcut yönün tersine dönmek için net hareket (>= 45 m veya 2 ardışık okuma) iste
+                prev.oppCount = (prev.oppCount || 0) + 1;
+                if (Math.abs(ds) >= 45 || prev.oppCount >= 2) {
+                  prev.destDir = candidate;
+                  prev.oppCount = 0;
+                }
+              }
+              prev.routeS = proj.s;
+            }
+          } else {
+            prev.routeS = proj.s;
+            prev.geoMode = polyInfo ? polyInfo.mode : '';
+          }
+
+          // 2. Öncelik: İlk harekette henüz istikamet yoksa pusula açısını yerel koridor açısıyla eşle
+          if (!prev.destDir && heading !== null) {
+            const dot = Math.cos(((heading - proj.segBearing) * Math.PI) / 180);
+            if (dot >= 0.45) prev.destDir = 'to';
+            else if (dot <= -0.45) prev.destDir = 'from';
+          }
+        }
+
+        destDir = prev.destDir;
+        prev.updatedAt = now;
       }
+
       v.heading = heading;
+      v.destDir = destDir;
     });
 
-    // Eski kayıtları temizle (30 dk)
     if (vehicleMotion.size > 350) {
       for (const [k, rec] of vehicleMotion.entries()) {
         if (now - rec.updatedAt > 1800000) vehicleMotion.delete(k);
@@ -665,6 +822,8 @@
       const data = await resp.json();
       if (!data.ok || !Array.isArray(data.lines) || data.lines.length === 0) return;
 
+      cacheAlignedRoutePolyline(hat, data.lines);
+
       const group = L.featureGroup();
       data.lines.forEach(pts => {
         L.polyline(pts, {
@@ -735,6 +894,26 @@
       ? liveItem.heading
       : (Number.isFinite(liveItem.yonAci) ? liveItem.yonAci : null);
     const compass = heading !== null ? getCompassInfo(heading) : null;
+
+    const routeMeta = findRouteMeta(liveItem.hat);
+    let destLabel = '';
+    let destShort = '';
+    if (liveItem.yon) {
+      destLabel = liveItem.yon;
+      destShort = liveItem.yon.length > 14 ? liveItem.yon.slice(0, 13) + '…' : liveItem.yon;
+    } else if (routeMeta) {
+      if (liveItem.destDir === 'ring' || routeMeta.ring) {
+        destLabel = 'Şehir Hastanesi Ring';
+        destShort = 'Ring';
+      } else if (liveItem.destDir === 'to') {
+        destLabel = `${routeMeta.to} yönü`;
+        destShort = routeMeta.shortTo || routeMeta.to;
+      } else if (liveItem.destDir === 'from') {
+        destLabel = `${routeMeta.from} yönü`;
+        destShort = routeMeta.shortFrom || routeMeta.from;
+      }
+    }
+
     return {
       ...liveItem,
       plaka: matched ? matched.plaka : liveItem.plaka,
@@ -747,6 +926,8 @@
       color,
       heading,
       compass,
+      destLabel,
+      destShort,
       matched: Boolean(matched)
     };
   }
@@ -772,7 +953,7 @@
     }
     const q = normText(filterState.query.trim());
     if (q) {
-      const hay = normText(`${v.plaka} ${v.marka} ${v.model} ${v.tip} ${v.hat} ${v.hatAdi} ${v.yil || ''}`);
+      const hay = normText(`${v.plaka} ${v.marka} ${v.model} ${v.tip} ${v.hat} ${v.hatAdi} ${v.destLabel || ''} ${v.yil || ''}`);
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -920,29 +1101,32 @@
       list.forEach(v => {
         bounds.push([v.lat, v.lng]);
         const dirBadgeHtml = v.heading !== null
-          ? `<span class="bus-dir-badge" title="Yön: ${escapeHtml(v.compass.label)} (${Math.round(v.heading)}°)">${renderDirArrowSvg(v.heading, 11)}</span>`
+          ? `<span class="bus-dir-badge" title="Pusula: ${escapeHtml(v.compass.label)} (${Math.round(v.heading)}°)">${renderDirArrowSvg(v.heading, 11)}</span>`
+          : '';
+        const destTagHtml = v.destShort
+          ? `<div class="bus-dest-tag" title="${escapeHtml(v.destLabel)}">→ ${escapeHtml(v.destShort)}</div>`
           : '';
         const icon = L.divIcon({
           className: 'bus-marker-wrap',
-          html: `<div class="bus-marker" style="background:${v.color}">
-                   <span class="bus-marker-line">${escapeHtml(v.hat)}</span>
-                   <span>${escapeHtml(v.plaka.replace(/^09\s*/, ''))}</span>
-                   ${dirBadgeHtml}
+          html: `<div class="bus-marker-stack">
+                   <div class="bus-marker" style="background:${v.color}">
+                     <span class="bus-marker-line">${escapeHtml(v.hat)}</span>
+                     <span>${escapeHtml(v.plaka.replace(/^09\s*/, ''))}</span>
+                     ${dirBadgeHtml}
+                   </div>
+                   ${destTagHtml}
                  </div>`,
-          iconSize: [118, 28],
-          iconAnchor: [59, 14]
+          iconSize: [120, 44],
+          iconAnchor: [60, 14]
         });
 
-        let dirPopupText = '';
-        if (v.heading !== null) {
-          const degStr = `${Math.round(v.heading)}°`;
-          const compassHtml = `<span class="dir-inline">${renderDirArrowSvg(v.heading, 12)} ${escapeHtml(v.compass.label)} (${degStr})</span>`;
-          dirPopupText = v.yon ? `${escapeHtml(v.yon)} • ${compassHtml}` : compassHtml;
-        } else if (v.yon) {
-          dirPopupText = escapeHtml(v.yon);
-        } else {
-          dirPopupText = '<span class="dir-pending">Hareket bekleniyor...</span>';
-        }
+        const destPopupHtml = v.destLabel
+          ? `<span class="dest-popup-pill">→ ${escapeHtml(v.destLabel)}</span>`
+          : '<span class="dir-pending">Hareket bekleniyor...</span>';
+
+        const compassPopupHtml = v.heading !== null
+          ? `<span class="dir-inline">${renderDirArrowSvg(v.heading, 12)} ${escapeHtml(v.compass.label)} (${Math.round(v.heading)}°)</span>`
+          : '<span class="dir-pending">Hareket bekleniyor...</span>';
 
         const popupHtml = `
           <div class="popup-card">
@@ -951,7 +1135,8 @@
             <div class="popup-meta">
               <strong>Tip:</strong> ${escapeHtml(v.tip)}<br/>
               <strong>Hat:</strong> ${escapeHtml(v.hatAdi || v.hat)}<br/>
-              <strong>Yön:</strong> ${dirPopupText}${v.yil ? `<br/><strong>Yıl:</strong> ${escapeHtml(v.yil)}` : ''}${v.hiz !== null ? ` • <strong>Hız:</strong> ${escapeHtml(v.hiz)} km/s` : ''}${v.editDate ? `<br/><strong>GPS:</strong> ${escapeHtml(v.editDate)}` : ''}
+              <strong>İstikamet:</strong> ${destPopupHtml}<br/>
+              <strong>Pusula:</strong> ${compassPopupHtml}${v.yil ? `<br/><strong>Yıl:</strong> ${escapeHtml(v.yil)}` : ''}${v.hiz !== null ? ` • <strong>Hız:</strong> ${escapeHtml(v.hiz)} km/s` : ''}${v.editDate ? `<br/><strong>GPS:</strong> ${escapeHtml(v.editDate)}` : ''}
             </div>
             ${v.matched ? `<button type="button" class="popup-btn" data-open-plate="${escapeHtml(v.plaka)}">Plaka Sorguda Aç</button>` : ''}
           </div>
@@ -1007,13 +1192,17 @@
 
     liveBusList.innerHTML = list.map((v, i) => {
       const dirInline = v.heading !== null
-        ? ` • <span class="dir-inline-chip" title="${escapeHtml(v.compass.label)} (${Math.round(v.heading)}°)">${renderDirArrowSvg(v.heading, 11)} ${escapeHtml(v.compass.short)}</span>`
-        : (v.yon ? ` • ${escapeHtml(v.yon)}` : '');
+        ? ` • <span class="dir-inline-chip" title="Pusula: ${escapeHtml(v.compass.label)} (${Math.round(v.heading)}°)">${renderDirArrowSvg(v.heading, 11)} ${escapeHtml(v.compass.short)}</span>`
+        : '';
+      const destListHtml = v.destLabel
+        ? `<span class="dest-list-badge">→ ${escapeHtml(v.destLabel)}</span>`
+        : '';
       return `
       <button type="button" class="list-item" data-live-idx="${i}">
         <div class="item-left">
           <span class="item-plate">${escapeHtml(v.plaka)}</span>
           <span class="type-badge" style="background:${v.color}">Hat ${escapeHtml(v.hat)} • ${escapeHtml(v.tip)}</span>
+          ${destListHtml}
         </div>
         <div class="item-info">
           <div class="item-brand">${escapeHtml(v.marka)} ${escapeHtml(v.model)}</div>
