@@ -59,6 +59,7 @@
     if (typeof AYDIN_HATLARI !== 'undefined') {
       const groups = new Map();
       AYDIN_HATLARI.forEach(r => {
+        if (r.code === 'AYBAN') return;
         if (!groups.has(r.group)) groups.set(r.group, []);
         groups.get(r.group).push(r);
       });
@@ -579,6 +580,26 @@
     if (code === 'AYBAN') {
       currentRouteData = buildAybanRouteModel();
       renderActiveVariant(true, focusStopId);
+      // ASİS (RouteId=1482) üzerinden gerçek demiryolu geometrisi varsa çizgiyi sessizce yükselt
+      const workerUrl = getWorkerUrl();
+      if (workerUrl && !routeCache.has('AYBAN_LINES')) {
+        fetch(`${workerUrl}/route?hat=AYBAN`)
+          .then(r => (r.ok ? r.json() : null))
+          .then(d => {
+            if (d && d.ok && Array.isArray(d.lines) && d.lines.length > 0) {
+              routeCache.set('AYBAN_LINES', d.lines);
+              if (selectedCode === 'AYBAN' && currentRouteData && currentRouteData.isAyban) {
+                currentRouteData.variants.forEach(v => { v.lines = d.lines; });
+                renderActiveVariant(false, activeStopKey);
+              }
+            }
+          })
+          .catch(() => {});
+      } else if (routeCache.has('AYBAN_LINES')) {
+        const cachedLines = routeCache.get('AYBAN_LINES');
+        currentRouteData.variants.forEach(v => { v.lines = cachedLines; });
+        renderActiveVariant(true, focusStopId);
+      }
       return;
     }
 

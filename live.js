@@ -8,6 +8,7 @@
   };
 
   const TYPE_DEFS = [
+    { key: 'rail', label: '🚆 AYBAN Banliyö', dotClass: 'dot-rail', color: '#e11d48' },
     { key: '18', label: '18 m Körüklü', dotClass: 'dot-18', color: '#dc2626' },
     { key: '12', label: '12 m Solo', dotClass: 'dot-12', color: '#2563eb' },
     { key: '10', label: '10 m Otobüs', dotClass: 'dot-10', color: '#7c3aed' },
@@ -368,6 +369,7 @@
 
   function getTypeKey(tip) {
     const t = String(tip || '').toLocaleLowerCase('tr-TR');
+    if (t.includes('banliyö') || t.includes('ayban') || t.includes('tren')) return 'rail';
     if (t.includes('18 m') || t.includes('körüklü')) return '18';
     if (t.includes('12 m') || t.includes('solo')) return '12';
     if (t.includes('10 m')) return '10';
@@ -441,7 +443,8 @@
 
   function getHatDisplayLabel(code) {
     if (code === 'efeler') return 'Efeler (12 Hat)';
-    if (code === 'all') return 'Tüm Aydın (39 Hat)';
+    if (code === 'all') return 'Tüm Aydın';
+    if (code === 'AYBAN') return '🚆 AYBAN';
     if (typeof AYDIN_HATLARI !== 'undefined') {
       const found = AYDIN_HATLARI.find(r => r.code === code);
       if (found) return `Hat ${found.code}`;
@@ -460,7 +463,7 @@
       parts.push(`
         <button type="button" class="fs-route-item${current === 'all' ? ' active' : ''}" data-fs-hat="all">
           <span class="fs-route-code">TÜM</span>
-          <span class="fs-route-name">Tüm Aydın (39 Hat)</span>
+          <span class="fs-route-name">Tüm Aydın (39 Otobüs + AYBAN)</span>
         </button>
       `);
     }
@@ -595,6 +598,19 @@
       path: [
         [37.8490, 27.8480], [37.8465, 27.8468], [37.8438, 27.8455],
         [37.8410, 27.8440], [37.8440, 27.8456], [37.8470, 27.8472]
+      ]
+    },
+    {
+      plaka: 'DM 15401',
+      hat: 'AYBAN',
+      hatAdi: 'AYBAN İNCİRLİOVA – AYDIN GAR – KÖŞK BANLİYÖ HATTI',
+      isRail: true,
+      hiz: 68,
+      path: [
+        [37.85389, 27.72500], [37.84889, 27.78694], [37.84806, 27.84194],
+        [37.84639, 27.85750], [37.84444, 27.88694], [37.85278, 27.95528],
+        [37.85583, 27.98472], [37.85167, 28.05111], [37.85278, 27.95528],
+        [37.84639, 27.85750], [37.84806, 27.84194], [37.84889, 27.78694]
       ]
     }
   ];
@@ -801,10 +817,26 @@
     else enterFullscreen();
   }
 
+  function drawAybanStationsOnLiveMap(group) {
+    if (!window.AYBAN_DATA || !Array.isArray(window.AYBAN_DATA.stations)) return;
+    window.AYBAN_DATA.stations.forEach(st => {
+      L.circleMarker([st.lat, st.lng], {
+        radius: 5.5,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: '#e11d48',
+        fillOpacity: 1
+      })
+        .bindTooltip(`🚆 ${st.shortName}`, { direction: 'top', offset: [0, -6] })
+        .addTo(group);
+    });
+  }
+
   async function drawSelectedRoutePolyline(workerUrl, hat, shouldFit) {
     if (!routeLayer) return;
     const isSingleRoute = hat && hat !== 'efeler' && hat !== 'all';
-    const key = isSingleRoute && workerUrl ? `${workerUrl}|${hat}` : '';
+    const isAyban = hat === 'AYBAN';
+    const key = isSingleRoute && (workerUrl || isAyban) ? `${workerUrl || 'local'}|${hat}` : '';
 
     if (!key) {
       routeLayer.clearLayers();
@@ -816,32 +848,52 @@
     routeLayer.clearLayers();
     drawnRouteKey = key;
 
-    try {
-      const resp = await fetch(`${workerUrl}/route?hat=${encodeURIComponent(hat)}`);
-      if (!resp.ok) return;
-      const data = await resp.json();
-      if (!data.ok || !Array.isArray(data.lines) || data.lines.length === 0) return;
+    const lineColor = isAyban ? '#e11d48' : '#2563eb';
+    const group = L.featureGroup();
+    let hasLines = false;
 
-      cacheAlignedRoutePolyline(hat, data.lines);
+    if (workerUrl) {
+      try {
+        const resp = await fetch(`${workerUrl}/route?hat=${encodeURIComponent(hat)}`);
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.ok && Array.isArray(data.lines) && data.lines.length > 0) {
+            cacheAlignedRoutePolyline(hat, data.lines);
+            data.lines.forEach(pts => {
+              L.polyline(pts, {
+                color: lineColor,
+                weight: isAyban ? 5 : 4,
+                opacity: 0.85
+              }).addTo(group);
+            });
+            hasLines = true;
+          }
+        }
+      } catch (_) {}
+    }
 
-      const group = L.featureGroup();
-      data.lines.forEach(pts => {
-        L.polyline(pts, {
-          color: '#2563eb',
-          weight: 4,
-          opacity: 0.82
+    if (isAyban && window.AYBAN_DATA) {
+      if (!hasLines) {
+        const fallbackPts = window.AYBAN_DATA.stations.map(s => [s.lat, s.lng]);
+        L.polyline(fallbackPts, {
+          color: '#e11d48',
+          weight: 4.5,
+          opacity: 0.8,
+          dashArray: '8 5'
         }).addTo(group);
-      });
-      group.addTo(routeLayer);
+        hasLines = true;
+      }
+      drawAybanStationsOnLiveMap(group);
+    }
 
+    if (hasLines) {
+      group.addTo(routeLayer);
       if (shouldFit && map) {
         const bounds = group.getBounds();
         if (bounds.isValid()) {
-          map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+          map.fitBounds(bounds, { padding: [36, 36], maxZoom: isAyban ? 13 : 15 });
         }
       }
-    } catch (_) {
-      // Güzergâh çizilemezse araç gösterimini engelleme
     }
   }
 
@@ -881,15 +933,17 @@
       const yonAci = Number.isFinite(angleNum) && angleNum >= 0 && angleNum <= 360 ? Math.round(angleNum) % 360 : null;
       const yon = String(item.yon ?? item.yonAdi ?? item.direction ?? '').trim();
 
-      return { plaka, hat, hatAdi, lat, lng, hiz, editDate, yonAci, yon };
+      const isRail = Boolean(item.isRail) || hat.toUpperCase() === 'AYBAN';
+      return { plaka, hat, hatAdi, lat, lng, hiz, editDate, yonAci, yon, isRail };
     }).filter(Boolean);
   }
 
   function enrichVehicle(liveItem) {
-    const matched = window.ATOSIS ? window.ATOSIS.findByPlate(liveItem.plaka) : null;
-    const tip = matched ? (matched.tip || matched.sinif) : 'Kayıtsız Araç';
-    const color = window.ATOSIS ? window.ATOSIS.getTypeColor(tip) : '#475569';
-    const modelKey = matched ? `${matched.marka} ${matched.model}` : 'Kayıtsız Araç';
+    const isRail = Boolean(liveItem.isRail) || String(liveItem.hat || '').toUpperCase() === 'AYBAN';
+    const matched = !isRail && window.ATOSIS ? window.ATOSIS.findByPlate(liveItem.plaka) : null;
+    const tip = isRail ? 'Banliyö Treni (AYBAN)' : (matched ? (matched.tip || matched.sinif) : 'Kayıtsız Araç');
+    const color = isRail ? '#e11d48' : (window.ATOSIS ? window.ATOSIS.getTypeColor(tip) : '#475569');
+    const modelKey = isRail ? 'AYBAN Banliyö Treni' : (matched ? `${matched.marka} ${matched.model}` : 'Kayıtsız Araç');
     const heading = Number.isFinite(liveItem.heading)
       ? liveItem.heading
       : (Number.isFinite(liveItem.yonAci) ? liveItem.yonAci : null);
@@ -916,13 +970,14 @@
 
     return {
       ...liveItem,
-      plaka: matched ? matched.plaka : liveItem.plaka,
-      marka: matched ? matched.marka : 'ATOSİS Kaydı Yok',
-      model: matched ? matched.model : 'Plaka listede bulunamadı',
+      isRail,
+      plaka: isRail ? (liveItem.plaka && liveItem.plaka !== 'Bilinmiyor' ? liveItem.plaka : 'AYBAN Treni') : (matched ? matched.plaka : liveItem.plaka),
+      marka: isRail ? 'TCDD Taşımacılık' : (matched ? matched.marka : 'ATOSİS Kaydı Yok'),
+      model: isRail ? 'AYBAN Banliyö Treni' : (matched ? matched.model : 'Plaka listede bulunamadı'),
       modelKey,
       yil: matched ? matched.yil : null,
       tip,
-      typeKey: getTypeKey(tip),
+      typeKey: isRail ? 'rail' : getTypeKey(tip),
       color,
       heading,
       compass,
@@ -1000,7 +1055,7 @@
   }
 
   function updateFilterControls(routeList) {
-    const typeCounts = { '18': 0, '12': 0, '10': 0, '8': 0, '5': 0, unknown: 0 };
+    const typeCounts = { rail: 0, '18': 0, '12': 0, '10': 0, '8': 0, '5': 0, unknown: 0 };
     const modelCounts = new Map();
     const yearCounts = new Map();
     let newCount = 0;
@@ -1027,7 +1082,7 @@
     const fleetModels = (typeof ARACLAR !== 'undefined' && Array.isArray(ARACLAR))
       ? Array.from(new Set(ARACLAR.map(v => `${v.marka} ${v.model}`))).sort((a, b) => a.localeCompare(b, 'tr'))
       : [];
-    const allModels = [...fleetModels];
+    const allModels = ['AYBAN Banliyö Treni', ...fleetModels];
     if ((modelCounts.get('Kayıtsız Araç') || 0) > 0 || filterState.model === 'Kayıtsız Araç') {
       allModels.push('Kayıtsız Araç');
     }
@@ -1106,18 +1161,22 @@
         const destTagHtml = v.destShort
           ? `<div class="bus-dest-tag" title="${escapeHtml(v.destLabel)}">→ ${escapeHtml(v.destShort)}</div>`
           : '';
+        const markerLineLabel = v.isRail ? '🚆 AYBAN' : escapeHtml(v.hat);
+        const markerPlateLabel = v.isRail
+          ? escapeHtml(v.plaka.replace(/^AYBAN\s*Treni$/i, 'Banliyö'))
+          : escapeHtml(v.plaka.replace(/^09\s*/, ''));
         const icon = L.divIcon({
           className: 'bus-marker-wrap',
           html: `<div class="bus-marker-stack">
-                   <div class="bus-marker" style="background:${v.color}">
-                     <span class="bus-marker-line">${escapeHtml(v.hat)}</span>
-                     <span>${escapeHtml(v.plaka.replace(/^09\s*/, ''))}</span>
+                   <div class="bus-marker${v.isRail ? ' is-rail' : ''}" style="background:${v.color}">
+                     <span class="bus-marker-line">${markerLineLabel}</span>
+                     <span>${markerPlateLabel}</span>
                      ${dirBadgeHtml}
                    </div>
                    ${destTagHtml}
                  </div>`,
-          iconSize: [120, 44],
-          iconAnchor: [60, 14]
+          iconSize: [130, 44],
+          iconAnchor: [65, 14]
         });
 
         const destPopupHtml = v.destLabel
@@ -1184,6 +1243,22 @@
         `;
         const resetBtn = document.getElementById('emptyResetFiltersBtn');
         if (resetBtn) resetBtn.addEventListener('click', resetAllFilters);
+      } else if (selectedHat === 'AYBAN' && window.AYBAN_DATA) {
+        const fwdFirst = window.AYBAN_DATA.stations[0];
+        const retFirst = window.AYBAN_DATA.stations[window.AYBAN_DATA.stations.length - 1];
+        const nextFwd = window.AYBAN_DATA.getNextDeparture(fwdFirst.timesForward);
+        const nextRet = window.AYBAN_DATA.getNextDeparture(retFirst.timesReturn);
+        const fmtNext = (n) => n ? (n.tomorrow ? `Yarın ${n.time.replace('*', '')}` : `${n.time.replace('*', '')} (${n.diffMin} dk)`) : '-';
+        liveBusList.innerHTML = `
+          <div class="card empty-state ayban-empty-card">
+            <strong>🚆 Şu an aktif GPS veren AYBAN treni görünmüyor.</strong>
+            <div class="ayban-empty-times">
+              <span><strong>İncirliova → Köşk:</strong> ${escapeHtml(fmtNext(nextFwd))}</span>
+              <span><strong>Köşk → İncirliova:</strong> ${escapeHtml(fmtNext(nextRet))}</span>
+            </div>
+            <small>AYBAN trenleri yalnızca sefer saatlerinde canlı konum yayınlar. Tüm istasyon saatleri için <strong>Hatlar &amp; Duraklar</strong> sekmesine geçebilirsiniz.</small>
+          </div>
+        `;
       } else {
         liveBusList.innerHTML = `<div class="card empty-state">Bu hatta şu an aktif GPS veren araç görünmüyor.</div>`;
       }
@@ -1201,12 +1276,12 @@
       <button type="button" class="list-item" data-live-idx="${i}">
         <div class="item-left">
           <span class="item-plate">${escapeHtml(v.plaka)}</span>
-          <span class="type-badge" style="background:${v.color}">Hat ${escapeHtml(v.hat)} • ${escapeHtml(v.tip)}</span>
+          <span class="type-badge" style="background:${v.color}">${v.isRail ? "🚆 AYBAN" : "Hat " + escapeHtml(v.hat)} • ${escapeHtml(v.tip)}</span>
           ${destListHtml}
         </div>
         <div class="item-info">
           <div class="item-brand">${escapeHtml(v.marka)} ${escapeHtml(v.model)}</div>
-          <div class="item-sub">${v.yil ? escapeHtml(v.yil) : 'Yeni/Diğer'}${v.hiz !== null ? ` • ${escapeHtml(v.hiz)} km/s` : ''}${dirInline}</div>
+          <div class="item-sub">${v.isRail ? 'Raylı Sistem' : (v.yil ? escapeHtml(v.yil) : 'Yeni/Diğer')}${v.hiz !== null ? ` • ${escapeHtml(v.hiz)} km/s` : ''}${dirInline}</div>
         </div>
       </button>
     `;
@@ -1229,8 +1304,12 @@
     const selectedHat = getSelectedHat();
 
     if (!workerUrl) {
-      if (routeLayer) routeLayer.clearLayers();
-      drawnRouteKey = '';
+      if (selectedHat === 'AYBAN') {
+        drawSelectedRoutePolyline('', 'AYBAN', shouldFit);
+      } else {
+        if (routeLayer) routeLayer.clearLayers();
+        drawnRouteKey = '';
+      }
       setBanner('demo', 'Önizleme Modu', 'Canlı GPS için köprü adresini Ayarlar üzerinden bağlayabilirsiniz.');
       const demoVehicles = DEMO_FLEET.map((bus, idx) => {
         const curIdx = (demoStep + idx) % bus.path.length;
@@ -1246,7 +1325,8 @@
           lng: pt[1],
           hiz: bus.hiz + ((demoStep + idx) % 5) - 2,
           yonAci,
-          yon: ''
+          yon: '',
+          isRail: Boolean(bus.isRail)
         };
       });
       demoStep += 1;
