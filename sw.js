@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atosis-v2-vercel-22';
+const CACHE_NAME = 'atosis-v2-vercel-23';
 const DATA_TIMEOUT_MS = 3000;
 const ASSETS = [
   './',

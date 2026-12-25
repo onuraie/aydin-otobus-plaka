@@ -1439,69 +1439,6 @@ body.map-fs-lock {
   margin-top: 2px;
 }
 
-.stop-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 6px;
-}
-
-.transfer-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 800;
-  padding: 4px 8px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  cursor: pointer;
-}
-
-.ayban-pill {
-  background: rgba(225, 29, 72, 0.13);
-  color: #e11d48;
-  border-color: rgba(225, 29, 72, 0.35);
-}
-
-.ayban-pill:hover {
-  background: #e11d48;
-  color: #ffffff;
-}
-
-.rail-pill {
-  background: rgba(13, 148, 136, 0.14);
-  color: #0f766e;
-  cursor: default;
-}
-
-@media (prefers-color-scheme: dark) {
-  .ayban-pill {
-    color: #fda4af;
-    background: rgba(225, 29, 72, 0.22);
-  }
-  .rail-pill {
-    color: #5eead4;
-    background: rgba(20, 184, 166, 0.2);
-  }
-}
-
-.transfer-bus-chip {
-  border: 1px solid var(--border);
-  background: var(--surface-alt);
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 7px;
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-.transfer-bus-chip:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 .ayban-times-row {
   display: flex;
   flex-direction: column;
@@ -1556,27 +1493,6 @@ body.map-fs-lock {
 
 .guide-map {
   height: clamp(440px, 64vh, 640px);
-}
-
-.ayban-mini-pin-wrap {
-  background: transparent;
-  border: none;
-}
-
-.ayban-mini-pin {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(225, 29, 72, 0.92);
-  color: #ffffff;
-  font-size: 10.5px;
-  font-weight: 800;
-  white-space: nowrap;
-  border: 1.5px solid #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 
 

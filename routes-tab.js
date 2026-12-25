@@ -26,7 +26,6 @@
   let map = null;
   let routeLayer = null;
   let stopLayer = null;
-  let aybanOverlayLayer = null;
   let isRoutesTabActive = false;
   let isGuideFullscreen = false;
 
@@ -35,7 +34,6 @@
   let activeStopKey = '';
   let currentRouteData = null;
   const routeCache = new Map();
-  const discoveredAybanBusLinks = new Map(); // stationId -> Set(routeCode)
 
   function getWorkerUrl() {
     try {
@@ -119,37 +117,12 @@
       { position: 'topright', collapsed: true }
     ).addTo(map);
 
-    aybanOverlayLayer = L.layerGroup().addTo(map);
     routeLayer = L.layerGroup().addTo(map);
     stopLayer = L.layerGroup().addTo(map);
     setTimeout(() => map.invalidateSize(), 100);
     return true;
   }
 
-  function renderAybanReferenceMarkers(showAll = false) {
-    if (!aybanOverlayLayer || !window.AYBAN_DATA) return;
-    aybanOverlayLayer.clearLayers();
-    if (!showAll) return;
-
-    const coords = window.AYBAN_DATA.stations.map(s => [s.lat, s.lng]);
-    L.polyline(coords, {
-      color: window.AYBAN_DATA.color,
-      weight: 3,
-      opacity: 0.45,
-      dashArray: '8 6'
-    }).addTo(aybanOverlayLayer);
-
-    window.AYBAN_DATA.stations.forEach(st => {
-      const icon = L.divIcon({
-        className: 'ayban-mini-pin-wrap',
-        html: `<div class="ayban-mini-pin" title="AYBAN • ${st.name}">🚆 ${st.shortName}</div>`,
-        iconSize: [110, 22],
-        iconAnchor: [55, 11]
-      });
-      const m = L.marker([st.lat, st.lng], { icon }).addTo(aybanOverlayLayer);
-      m.on('click', () => openRoute('AYBAN', 0, st.id));
-    });
-  }
 
   function buildAybanRouteModel() {
     const ayban = window.AYBAN_DATA;
@@ -160,8 +133,6 @@
       lat: st.lat,
       lng: st.lng,
       note: st.note,
-      mainlineTransfer: st.mainlineTransfer,
-      busHints: st.busHints,
       times: st.timesForward
     }));
     const returnStations = [...ayban.stations].reverse().map(st => ({
@@ -171,8 +142,6 @@
       lat: st.lat,
       lng: st.lng,
       note: st.note,
-      mainlineTransfer: st.mainlineTransfer,
-      busHints: st.busHints,
       times: st.timesReturn
     }));
 
@@ -229,19 +198,6 @@
       if (resp.ok) {
         const data = await resp.json();
         if (data.ok && Array.isArray(data.variants) && data.variants.length > 0) {
-          // Otobüs duraklarını AYBAN istasyonlarıyla 300 m içinde eşleştir
-          data.variants.forEach(v => {
-            (v.stops || []).forEach(st => {
-              const near = window.AYBAN_DATA ? window.AYBAN_DATA.findNearestStation(st.lat, st.lng) : null;
-              if (near) {
-                st.aybanTransfer = near;
-                if (!discoveredAybanBusLinks.has(near.station.id)) {
-                  discoveredAybanBusLinks.set(near.station.id, new Set());
-                }
-                discoveredAybanBusLinks.get(near.station.id).add(code);
-              }
-            });
-          });
           const model = {
             isAyban: false,
             code,
@@ -367,8 +323,7 @@
       window.ATOSIS_POLARIS.updateGuideRoute({
         code: model.code,
         name: model.name,
-        dirIndex: activeVariantIndex,
-        stops: variant.stops || []
+        dirIndex: activeVariantIndex
       });
     }
 
@@ -377,7 +332,6 @@
     if (initMap() && routeLayer && stopLayer) {
       routeLayer.clearLayers();
       stopLayer.clearLayers();
-      renderAybanReferenceMarkers(!model.isAyban);
 
       const boundsGroup = L.featureGroup();
       const color = model.color || '#2563eb';
@@ -395,19 +349,14 @@
       (variant.stops || []).forEach((st, idx) => {
         if (!Number.isFinite(st.lat) || !Number.isFinite(st.lng)) return;
         const isTerminal = idx === 0 || idx === variant.stops.length - 1;
-        const hasTransfer = Boolean(st.aybanTransfer || st.mainlineTransfer);
 
         const marker = L.circleMarker([st.lat, st.lng], {
-          radius: model.isAyban ? (isTerminal ? 8 : 6.5) : (isTerminal ? 7 : hasTransfer ? 6.5 : 5),
+          radius: model.isAyban ? (isTerminal ? 8 : 6.5) : (isTerminal ? 7 : 5),
           color: '#ffffff',
           weight: 2,
-          fillColor: hasTransfer && !model.isAyban ? '#e11d48' : color,
+          fillColor: color,
           fillOpacity: 1
         }).addTo(stopLayer);
-
-        const transferHtml = st.aybanTransfer
-          ? `<div style="margin-top:4px;color:#e11d48;font-weight:700">🚆 AYBAN Aktarma: ${st.aybanTransfer.station.name} (${st.aybanTransfer.distance} m)</div>`
-          : (st.mainlineTransfer ? `<div style="margin-top:4px;color:#0f766e;font-weight:700">🚆 TCDD Anahat / Bölgesel Tren Aktarması</div>` : '');
 
         const numLabel = String(idx + 1).padStart(2, '0');
         marker.bindPopup(`
@@ -415,7 +364,6 @@
             <div class="popup-plate">${numLabel} • ${st.name}</div>
             <div class="popup-meta">
               ${model.isAyban ? (st.note || 'AYBAN İstasyonu') : `Durak No: ${st.id || '-'}`}
-              ${transferHtml}
             </div>
           </div>
         `);
@@ -485,31 +433,16 @@
               ? `İlk sefer yarın ${nextDep.time.replace('*', '')}`
               : (nextDep.diffMin === 0 ? `Şimdi (${nextDep.time})` : `Sonraki: ${nextDep.time.replace('*', '')} (${nextDep.diffMin} dk)`))
           : '';
-        const mergedBuses = new Set(st.busHints || []);
-        const dyn = discoveredAybanBusLinks.get(st.id);
-        if (dyn) dyn.forEach(c => mergedBuses.add(c));
-        const busBadges = Array.from(mergedBuses).map(c =>
-          `<button type="button" class="transfer-bus-chip" data-jump-bus="${c}">🚌 ${c}</button>`
-        ).join('');
-
         extraHtml = `
           ${st.note ? `<div class="stop-sub">${st.note}</div>` : ''}
           <div class="ayban-times-row">
             ${nextStr ? `<span class="ayban-next-badge">${nextStr}</span>` : ''}
             <span class="ayban-times-all">${(st.times || []).join(' • ')}</span>
           </div>
-          ${st.mainlineTransfer ? `<div class="stop-badges"><span class="transfer-pill rail-pill">🚆 TCDD Anahat / Bölgesel Tren</span></div>` : ''}
-          ${busBadges ? `<div class="stop-badges">${busBadges}</div>` : ''}
         `;
       } else {
-        const transferPill = st.aybanTransfer
-          ? `<button type="button" class="transfer-pill ayban-pill" data-jump-ayban="${st.aybanTransfer.station.id}">
-               🚆 AYBAN • ${st.aybanTransfer.station.shortName} (${st.aybanTransfer.distance} m)
-             </button>`
-          : '';
         extraHtml = `
           <div class="stop-sub">Durak No: ${st.id || '-'}</div>
-          ${transferPill ? `<div class="stop-badges">${transferPill}</div>` : ''}
           <div class="stop-eta-box" data-eta-for="${key}"></div>
         `;
       }
@@ -543,12 +476,6 @@
           map.flyTo(marker.getLatLng(), 16, { duration: 0.55 });
           marker.openPopup();
         }
-        if (window.ATOSIS_POLARIS) {
-          const clickedIdx = allStops.findIndex((s, i) => String(s.id || i) === key);
-          if (clickedIdx >= 0) {
-            window.ATOSIS_POLARIS.announceStop(allStops[clickedIdx], clickedIdx, allStops.length);
-          }
-        }
         if (!model.isAyban && stopId) {
           const etaBox = guideSchematic.querySelector(`[data-eta-for="${CSS.escape(key)}"]`);
           fetchStopEta(stopId, etaBox);
@@ -556,21 +483,6 @@
       });
     });
 
-    // Otobüs durağındaki AYBAN aktarma rozetine tıklayınca doğrudan AYBAN istasyonuna geç
-    guideSchematic.querySelectorAll('[data-jump-ayban]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openRoute('AYBAN', 0, btn.dataset.jumpAyban);
-      });
-    });
-
-    // AYBAN istasyonundaki otobüs rozetine tıklayınca o otobüs hattına geç
-    guideSchematic.querySelectorAll('[data-jump-bus]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openRoute(btn.dataset.jumpBus, 0);
-      });
-    });
   }
 
   function highlightStopNode(key, scrollIntoView = false) {
