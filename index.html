@@ -146,6 +146,14 @@
         <button type="button" class="chip" data-hat="402">402</button>
       </div>
 
+      <div id="livePolarisWrap" class="polaris-live-wrap" hidden>
+        <div class="polaris-housing is-compact">
+          <div class="polaris-bezel">
+            <canvas id="polarisLiveCanvas" class="polaris-canvas" width="880" height="130" aria-label="Seçili hat Polaris ön tabelası"></canvas>
+          </div>
+        </div>
+      </div>
+
       <div id="mapWrap" class="map-wrap">
         <div class="map-floating-bar" aria-label="Harita kontrolleri">
           <button id="fsRouteToggleBtn" class="map-btn fs-only" type="button" aria-expanded="true" aria-controls="fsRoutePanel">
@@ -273,6 +281,47 @@
         </div>
         <div id="guideDirToggle" class="dir-toggle" role="group" aria-label="Yön seçimi"></div>
       </div>
+
+      <section class="polaris-card" aria-label="Polaris LED Ön Tabela Simülasyonu">
+        <div class="polaris-housing">
+          <div class="polaris-bezel">
+            <canvas id="polarisGuideCanvas" class="polaris-canvas" width="880" height="130" aria-label="Polaris 144x19 LED hat tabelası"></canvas>
+          </div>
+          <div class="polaris-bezel-foot">
+            <span class="polaris-brand-mark">POLARIS</span>
+            <span id="polarisMetaBadge" class="polaris-meta-badge">Polaris 144×19</span>
+          </div>
+        </div>
+
+        <div class="polaris-controls">
+          <div id="polarisModeRow" class="polaris-btn-group" role="group" aria-label="Tabela modu">
+            <button type="button" class="polaris-chip active" data-polaris-mode="route" aria-pressed="true">Hat Tabelası</button>
+            <button type="button" class="polaris-chip" data-polaris-mode="stops" aria-pressed="false">Durak Anonsu</button>
+            <button type="button" class="polaris-chip" data-polaris-mode="custom" aria-pressed="false">Özel Yazı</button>
+          </div>
+          <div class="polaris-right-controls">
+            <div id="polarisPresetRow" class="polaris-btn-group" role="group" aria-label="LED renk seçimi">
+              <button type="button" class="polaris-dot-btn active" data-polaris-preset="amber" aria-pressed="true" title="Klasik Amber LED"><i class="p-swatch p-amber"></i><span>Amber</span></button>
+              <button type="button" class="polaris-dot-btn" data-polaris-preset="dual-white" aria-pressed="false" title="Beyaz Hat No + Amber Yazı"><i class="p-swatch p-dual-white"></i><span>B+A</span></button>
+              <button type="button" class="polaris-dot-btn" data-polaris-preset="dual-green" aria-pressed="false" title="Yeşil Hat No + Amber Yazı"><i class="p-swatch p-dual-green"></i><span>Y+A</span></button>
+              <button type="button" class="polaris-dot-btn" data-polaris-preset="white" aria-pressed="false" title="Tam Beyaz LED"><i class="p-swatch p-white"></i><span>Beyaz</span></button>
+            </div>
+            <button id="polarisPauseBtn" type="button" class="polaris-chip" aria-pressed="false">⏸ Duraklat</button>
+          </div>
+        </div>
+
+        <div id="polarisCustomBox" class="polaris-custom-box" hidden>
+          <input id="polarisCustomCode" class="polaris-input polaris-input-code" type="text" maxlength="5" placeholder="101" aria-label="Özel hat kodu" />
+          <input id="polarisCustomTop" class="polaris-input" type="text" placeholder="Üst satır (ör. [HASTANE] ŞEHİR HASTANESİ)" aria-label="Tabela üst satır" />
+          <input id="polarisCustomBottom" class="polaris-input" type="text" placeholder="Alt satır (ör. MİMAR SİNAN - ASTİM)" aria-label="Tabela alt satır" />
+          <div class="polaris-icon-bar">
+            <span>İkon ekle:</span>
+            <button type="button" class="polaris-chip" data-insert-icon="[TREN]">🚆 Tren</button>
+            <button type="button" class="polaris-chip" data-insert-icon="[HASTANE]">➕ Hastane</button>
+            <button type="button" class="polaris-chip" data-insert-icon="[OTOBÜS]">🚌 Otobüs</button>
+          </div>
+        </div>
+      </section>
 
       <div id="guideStatusNote" class="info-note guide-warning" hidden></div>
 
@@ -408,6 +457,7 @@
   <script src="./routes.js"></script>
   <script src="./app.js"></script>
   <script src="./ayban.js"></script>
+  <script src="./polaris.js"></script>
   <script src="./live.js"></script>
   <script src="./routes-tab.js"></script>
   <script src="./daily-log.js"></script>

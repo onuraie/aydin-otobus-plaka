@@ -1302,6 +1302,9 @@
     if (!initMap()) return;
     const workerUrl = getWorkerUrl();
     const selectedHat = getSelectedHat();
+    if (window.ATOSIS_POLARIS) {
+      window.ATOSIS_POLARIS.updateLiveRoute(selectedHat);
+    }
 
     if (!workerUrl) {
       if (selectedHat === 'AYBAN') {

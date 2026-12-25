@@ -363,6 +363,15 @@
 
     renderDirectionButtons(model);
 
+    if (window.ATOSIS_POLARIS) {
+      window.ATOSIS_POLARIS.updateGuideRoute({
+        code: model.code,
+        name: model.name,
+        dirIndex: activeVariantIndex,
+        stops: variant.stops || []
+      });
+    }
+
     // 1. Haritayı çiz
     const stopMarkers = new Map();
     if (initMap() && routeLayer && stopLayer) {
@@ -533,6 +542,12 @@
         if (map && marker) {
           map.flyTo(marker.getLatLng(), 16, { duration: 0.55 });
           marker.openPopup();
+        }
+        if (window.ATOSIS_POLARIS) {
+          const clickedIdx = allStops.findIndex((s, i) => String(s.id || i) === key);
+          if (clickedIdx >= 0) {
+            window.ATOSIS_POLARIS.announceStop(allStops[clickedIdx], clickedIdx, allStops.length);
+          }
         }
         if (!model.isAyban && stopId) {
           const etaBox = guideSchematic.querySelector(`[data-eta-for="${CSS.escape(key)}"]`);
