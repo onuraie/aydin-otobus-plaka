@@ -12,9 +12,11 @@
   const tabLookup = document.getElementById('tabLookup');
   const tabLive = document.getElementById('tabLive');
   const tabRoutes = document.getElementById('tabRoutes');
+  const tabDaily = document.getElementById('tabDaily');
   const panelLookup = document.getElementById('panelLookup');
   const panelLive = document.getElementById('panelLive');
   const panelRoutes = document.getElementById('panelRoutes');
+  const panelDaily = document.getElementById('panelDaily');
 
   const totalVehicles = ARACLAR.reduce((sum, v) => sum + (v.adet || 1), 0);
   const platedCount = ARACLAR.filter(v => v.plakaBelli !== false).length;
@@ -199,23 +201,29 @@
     const isLookup = name === 'lookup';
     const isLive = name === 'live';
     const isRoutes = name === 'routes';
+    const isDaily = name === 'daily';
 
     tabLookup.classList.toggle('active', isLookup);
     tabLive.classList.toggle('active', isLive);
     if (tabRoutes) tabRoutes.classList.toggle('active', isRoutes);
+    if (tabDaily) tabDaily.classList.toggle('active', isDaily);
 
     tabLookup.setAttribute('aria-selected', String(isLookup));
     tabLive.setAttribute('aria-selected', String(isLive));
     if (tabRoutes) tabRoutes.setAttribute('aria-selected', String(isRoutes));
+    if (tabDaily) tabDaily.setAttribute('aria-selected', String(isDaily));
 
     panelLookup.classList.toggle('active', isLookup);
     panelLive.classList.toggle('active', isLive);
     if (panelRoutes) panelRoutes.classList.toggle('active', isRoutes);
+    if (panelDaily) panelDaily.classList.toggle('active', isDaily);
 
     if (isLive) {
       document.dispatchEvent(new CustomEvent('atosis:tab-live'));
     } else if (isRoutes) {
       document.dispatchEvent(new CustomEvent('atosis:tab-routes'));
+    } else if (isDaily) {
+      document.dispatchEvent(new CustomEvent('atosis:tab-daily'));
     } else {
       document.dispatchEvent(new CustomEvent('atosis:tab-lookup'));
     }
@@ -224,6 +232,7 @@
   tabLookup.addEventListener('click', () => switchTab('lookup'));
   tabLive.addEventListener('click', () => switchTab('live'));
   if (tabRoutes) tabRoutes.addEventListener('click', () => switchTab('routes'));
+  if (tabDaily) tabDaily.addEventListener('click', () => switchTab('daily'));
 
   input.addEventListener('input', handleSearch);
 

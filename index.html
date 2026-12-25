@@ -29,7 +29,7 @@
       <p>Plaka veya model yazın; marka, model ve araç tipini anında görün.</p>
     </header>
 
-    <nav class="tab-bar tab-bar-3" role="tablist" aria-label="Görünüm Seçimi">
+    <nav class="tab-bar tab-bar-4" role="tablist" aria-label="Görünüm Seçimi">
       <button id="tabLookup" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="panelLookup">
         Plaka Sorgu
       </button>
@@ -38,7 +38,10 @@
         Canlı Takip
       </button>
       <button id="tabRoutes" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelRoutes">
-        Hatlar &amp; Duraklar
+        Hatlar
+      </button>
+      <button id="tabDaily" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelDaily">
+        Günlük Kayıt
       </button>
     </nav>
 
@@ -271,10 +274,6 @@
         <div id="guideDirToggle" class="dir-toggle" role="group" aria-label="Yön seçimi"></div>
       </div>
 
-      <div id="guideOverrideBar" class="override-bar" hidden>
-        <span id="guideOverrideText"></span>
-        <button id="guideOverrideToggleBtn" type="button" class="mini-btn override-toggle-btn"></button>
-      </div>
       <div id="guideStatusNote" class="info-note guide-warning" hidden></div>
 
       <div class="routes-split">
@@ -305,6 +304,94 @@
       </div>
     </div>
 
+
+    <!-- SEKME 4: GÜNLÜK HAT-ARAÇ KAYDI -->
+    <div id="panelDaily" class="tab-panel" role="tabpanel" aria-labelledby="tabDaily">
+      <div id="dailyBanner" class="live-banner demo" role="status">
+        <div class="live-banner-text">
+          <strong id="dailyModeTitle">Günlük Çalışma Kaydı</strong>
+          <span id="dailyModeDesc">Veriler hazırlanıyor...</span>
+        </div>
+        <button id="dailySettingsToggleBtn" class="mini-btn" type="button">Ayarlar</button>
+      </div>
+
+      <div id="dailyRepoSettings" class="settings-box">
+        <label for="dailyRepoInput" class="settings-label">GitHub Arşiv Deposu (kullanici/depo-adi — GitHub Pages'te otomatik algılanır)</label>
+        <div class="settings-row">
+          <input
+            id="dailyRepoInput"
+            class="settings-input"
+            type="text"
+            placeholder="kullanici/atosis"
+            autocomplete="off"
+          />
+          <button id="saveDailyRepoBtn" class="primary-btn" type="button">Kaydet</button>
+        </div>
+        <div class="settings-actions">
+          <button id="resetDailyRepoBtn" class="link-btn" type="button">Otomatik Algıla</button>
+          <span id="dailyRepoSaveMsg" class="save-msg"></span>
+        </div>
+      </div>
+
+      <div class="daily-toolbar">
+        <select id="dailyDateSelect" class="line-select" aria-label="Tarih seçin"></select>
+        <div class="dir-toggle daily-view-toggle" role="group" aria-label="Listeleme görünümü">
+          <button id="dailyViewByRoute" class="dir-btn active" type="button" aria-pressed="true">Hatta Göre</button>
+          <button id="dailyViewByPlate" class="dir-btn" type="button" aria-pressed="false">Plakaya Göre</button>
+        </div>
+        <button id="dailyRefreshBtn" class="icon-action-btn" type="button" title="Yenile">↻</button>
+      </div>
+
+      <div class="daily-kpi-strip">
+        <div class="daily-kpi">
+          <span>Çalışan Hat</span>
+          <strong id="dailyKpiRoutes">0</strong>
+        </div>
+        <div class="daily-kpi">
+          <span>Toplam Araç</span>
+          <strong id="dailyKpiVehicles">0</strong>
+        </div>
+        <div class="daily-kpi">
+          <span>Arşiv Tarama</span>
+          <strong id="dailyKpiRuns">-</strong>
+        </div>
+      </div>
+
+      <div class="daily-filter-bar">
+        <input
+          id="dailySearchInput"
+          class="live-filter-input"
+          type="search"
+          placeholder="Hat, plaka veya model ara..."
+          autocomplete="off"
+          aria-label="Günlük kayıtta ara"
+        />
+        <select id="dailyRouteFilter" class="live-filter-select" aria-label="Hatta göre filtrele">
+          <option value="">Tüm Hatlar</option>
+        </select>
+        <select id="dailyTypeFilter" class="live-filter-select" aria-label="Araç tipine göre filtrele">
+          <option value="">Tüm Araç Tipleri</option>
+          <option value="18">18 m Körüklü</option>
+          <option value="12">12 m Solo</option>
+          <option value="10">10 m Otobüs</option>
+          <option value="8">8.15 m Midibüs</option>
+          <option value="5">Minibüs</option>
+          <option value="rail">🚆 AYBAN Banliyö</option>
+          <option value="unknown">Kayıtsız</option>
+        </select>
+      </div>
+
+      <div class="daily-export-bar">
+        <div class="daily-export-btns">
+          <button id="dailyCopyBtn" class="chip" type="button">📋 Özeti Kopyala</button>
+          <button id="dailyCsvBtn" class="chip" type="button">⬇ CSV İndir</button>
+        </div>
+        <span id="dailyExportMsg" class="save-msg" role="status"></span>
+      </div>
+
+      <div id="dailyContent" class="daily-content"></div>
+    </div>
+
     <footer class="footer">
       ATOSİS v2 • Açık kaynak (MIT) • Plaka sorgu çevrimdışı çalışır
     </footer>
@@ -321,8 +408,8 @@
   <script src="./routes.js"></script>
   <script src="./app.js"></script>
   <script src="./ayban.js"></script>
-  <script src="./route-overrides.js"></script>
   <script src="./live.js"></script>
   <script src="./routes-tab.js"></script>
+  <script src="./daily-log.js"></script>
 </body>
 </html>

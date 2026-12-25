@@ -858,13 +858,8 @@
         if (resp.ok) {
           const data = await resp.json();
           if (data.ok && Array.isArray(data.lines) && data.lines.length > 0) {
-            let finalLines = data.lines;
-            if (!isAyban && window.ATOSIS_ROUTE_OVERRIDES) {
-              const patched = await window.ATOSIS_ROUTE_OVERRIDES.patchLines(hat, data.lines);
-              finalLines = patched.lines;
-            }
-            cacheAlignedRoutePolyline(hat, finalLines);
-            finalLines.forEach(pts => {
+            cacheAlignedRoutePolyline(hat, data.lines);
+            data.lines.forEach(pts => {
               L.polyline(pts, {
                 color: lineColor,
                 weight: isAyban ? 5 : 4,
@@ -1354,6 +1349,7 @@
       if (json.ok === false) throw new Error(json.error || 'ASİS hatası');
       const vehicles = normalizeLivePayload(json);
       trackVehicleHeadings(vehicles);
+      document.dispatchEvent(new CustomEvent('atosis:live-vehicles', { detail: { vehicles } }));
       setBanner('live', 'Canlı Bağlantı Aktif', 'Aydın Aykart / ASİS canlı GPS akışı');
       lastRawVehicles = vehicles;
       lastIsDemo = false;
@@ -1555,9 +1551,11 @@
     stopPolling();
   });
 
-  document.addEventListener('atosis:route-override-changed', () => {
-    drawnRouteKey = '';
-    if (isLiveTabActive) fetchAndRender(false);
+  document.addEventListener('atosis:tab-daily', () => {
+    isLiveTabActive = false;
+    if (isFullscreen) exitFullscreen();
+    if (appShell) appShell.classList.remove('is-live-view');
+    stopPolling();
   });
 
   window.addEventListener('online', () => {
