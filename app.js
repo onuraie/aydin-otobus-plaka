@@ -1,5 +1,8 @@
 (() => {
   const CUSTOM_STORAGE_KEY = 'atosis_custom_vehicles_v1';
+  const GH_TOKEN_KEY = 'atosis_gh_token_v1';
+  const GH_REPO_KEY = 'atosis_gh_repo_v1';
+  const LOGS_REPO_KEY = 'atosis_logs_repo';
 
   const input = document.getElementById('plateInput');
   const clearBtn = document.getElementById('clearBtn');
@@ -83,6 +86,173 @@
     return 'Solo Otobüs (12 m)';
   }
 
+  // --- UTF-8 güvenli Base64 yardımcıları (GitHub Contents API için) ---
+  function base64ToUtf8(b64) {
+    const clean = String(b64 || '').replace(/\s+/g, '');
+    const bin = atob(clean);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function cleanRepoSlug(raw) {
+    return String(raw || '')
+      .trim()
+      .replace(/^https?:\/\/github\.com\//i, '')
+      .replace(/\.git$/i, '')
+      .replace(/^\/+|\/+$/g, '');
+  }
+
+  function detectGitHubRepo() {
+    try {
+      const saved = localStorage.getItem(GH_REPO_KEY) || localStorage.getItem(LOGS_REPO_KEY);
+      if (saved && saved.trim()) return cleanRepoSlug(saved);
+    } catch (_) {}
+
+    const cfgRepo = (window.ATOSIS_CONFIG && window.ATOSIS_CONFIG.LOGS_REPO)
+      ? cleanRepoSlug(window.ATOSIS_CONFIG.LOGS_REPO)
+      : '';
+    if (cfgRepo) return cfgRepo;
+
+    const host = (location.hostname || '').toLowerCase();
+    if (host.endsWith('.github.io')) {
+      const owner = host.slice(0, -'.github.io'.length);
+      const segs = (location.pathname || '').split('/').filter(Boolean);
+      const repo = segs.length > 0 ? segs[0] : `${owner}.github.io`;
+      if (owner && repo) return `${owner}/${repo}`;
+    }
+    return '';
+  }
+
+  function getSavedToken() {
+    try {
+      return (localStorage.getItem(GH_TOKEN_KEY) || '').trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function saveGitHubCreds(token, repo) {
+    try {
+      if (token) localStorage.setItem(GH_TOKEN_KEY, token.trim());
+      else localStorage.removeItem(GH_TOKEN_KEY);
+      if (repo) localStorage.setItem(GH_REPO_KEY, cleanRepoSlug(repo));
+    } catch (_) {}
+  }
+
+  function clearGitHubToken() {
+    try {
+      localStorage.removeItem(GH_TOKEN_KEY);
+    } catch (_) {}
+  }
+
+  // GitHub'daki data.js dosyasını doğrudan okuyup yeni plakayı ekleyerek commit atar
+  async function commitVehicleToGitHub(newRecord, token, repo) {
+    const cleanRepo = cleanRepoSlug(repo);
+    if (!cleanRepo || !cleanRepo.includes('/')) {
+      throw new Error('GitHub depo adı geçersiz (ör. kullanici/depo-adi).');
+    }
+    if (!token) {
+      throw new Error('Kalıcı kayıt için GitHub erişim anahtarı (token) gerekli.');
+    }
+
+    const apiUrl = `https://api.github.com/repos/${cleanRepo}/contents/data.js`;
+    const headers = {
+      'Accept': 'application/vnd.github+json',
+      'Authorization': `Bearer ${token}`,
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      // 1. Güncel data.js dosyasını ve SHA değerini çek
+      const getResp = await fetch(apiUrl, { headers, cache: 'no-store' });
+      if (!getResp.ok) {
+        if (getResp.status === 401) throw new Error('GitHub anahtarı geçersiz veya süresi dolmuş.');
+        if (getResp.status === 403) throw new Error('GitHub anahtarının bu depoda yazma izni yok (Contents: Read & write gerekli).');
+        if (getResp.status === 404) throw new Error(`"${cleanRepo}" deposunda data.js bulunamadı.`);
+        throw new Error(`GitHub okuma hatası (HTTP ${getResp.status}).`);
+      }
+
+      const fileMeta = await getResp.json();
+      const rawJs = base64ToUtf8(fileMeta.content || '');
+      const m = rawJs.trim().match(/^(const\s+ARACLAR\s*=\s*)(\[[\s\S]*\])(\s*;?\s*)$/);
+      if (!m) {
+        throw new Error('GitHub üzerindeki data.js biçimi çözümlenemedi.');
+      }
+
+      const remoteList = JSON.parse(m[2]);
+      const plated = remoteList.filter(v => v.plakaBelli !== false);
+      const unplated = remoteList.filter(v => v.plakaBelli === false);
+
+      const exists = plated.find(v => normalize(v.norm || v.plaka) === newRecord.norm);
+      if (exists) {
+        return { alreadyExisted: true, record: exists };
+      }
+
+      const cleanRecord = {
+        plaka: newRecord.plaka,
+        norm: newRecord.norm,
+        marka: newRecord.marka,
+        model: newRecord.model,
+        tip: newRecord.tip,
+        yil: newRecord.yil,
+        sinif: newRecord.sinif || 'Otobüs',
+        adet: 1,
+        plakaBelli: true
+      };
+      plated.push(cleanRecord);
+
+      // Eşleşen plakasız yeni alım kontenjanından 1 düş
+      const key = normalize(`${cleanRecord.marka} ${cleanRecord.model}`);
+      const matchUnp = unplated.find(u => Number(u.adet) > 0 && normalize(`${u.marka} ${u.model}`) === key);
+      if (matchUnp) matchUnp.adet = Number(matchUnp.adet) - 1;
+
+      const updatedList = [...plated, ...unplated.filter(u => Number(u.adet) > 0)];
+      const updatedJs = `const ARACLAR = ${JSON.stringify(updatedList)};\n`;
+
+      // 2. Güncellenmiş data.js dosyasını GitHub'a yaz (commit)
+      const putResp = await fetch(apiUrl, {
+        method: 'PUT',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: `fleet: ${cleanRecord.plaka} (${cleanRecord.marka} ${cleanRecord.model}) eklendi`,
+          content: utf8ToBase64(updatedJs),
+          sha: fileMeta.sha
+        })
+      });
+
+      if (putResp.status === 409 && attempt === 1) {
+        // Eş zamanlı güncelleme çakışması -> bir kez yeniden dene
+        continue;
+      }
+
+      if (!putResp.ok) {
+        let detail = '';
+        try {
+          const errJson = await putResp.json();
+          if (errJson && errJson.message) detail = ` (${errJson.message})`;
+        } catch (_) {}
+        if (putResp.status === 401) throw new Error('GitHub anahtarı geçersiz veya süresi dolmuş.');
+        if (putResp.status === 403) throw new Error('Yazma izni reddedildi. Token ayarında "Contents: Read and write" seçili olmalı.');
+        throw new Error(`GitHub kayıt hatası (HTTP ${putResp.status})${detail}`);
+      }
+
+      return { alreadyExisted: false, record: cleanRecord, totalPlated: plated.length };
+    }
+
+    throw new Error('Güncelleme çakışması oluştu, lütfen tekrar deneyin.');
+  }
+
   function loadCustomVehicles() {
     try {
       const raw = localStorage.getItem(CUSTOM_STORAGE_KEY);
@@ -101,7 +271,8 @@
           sinif: String(v.sinif || 'Otobüs').trim(),
           adet: 1,
           plakaBelli: true,
-          custom: true
+          custom: true,
+          synced: Boolean(v.synced)
         }));
     } catch (_) {
       return [];
@@ -117,55 +288,10 @@
   let customVehicles = loadCustomVehicles();
   let activeFilter = 'Tümü';
 
-  // Fleet custom export bar (yalnızca elle eklenen araç varsa Filo Listesi içinde görünür)
-  const fleetCustomBar = document.createElement('div');
-  fleetCustomBar.id = 'fleetCustomBar';
-  fleetCustomBar.className = 'fleet-custom-bar';
-  fleetCustomBar.hidden = true;
-  if (fleetPanel && filterRow) {
-    fleetPanel.insertBefore(fleetCustomBar, filterRow);
-  }
-
-  function downloadMergedDataJs() {
-    const cleanExport = ARACLAR.map(v => {
-      const copy = { ...v };
-      delete copy.custom;
-      return copy;
-    });
-    const content = `const ARACLAR = ${JSON.stringify(cleanExport)};\n`;
-    const blob = new Blob([content], { type: 'application/javascript;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'data.js';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  function renderFleetCustomBar() {
-    const activeCustoms = ARACLAR.filter(v => v.custom === true);
-    if (activeCustoms.length === 0) {
-      fleetCustomBar.hidden = true;
-      fleetCustomBar.innerHTML = '';
-      return;
-    }
-    fleetCustomBar.hidden = false;
-    fleetCustomBar.innerHTML = `
-      <span>Bu cihazda elle eklenen <strong>${activeCustoms.length}</strong> araç var.</span>
-      <button type="button" class="mini-btn fleet-export-btn" id="exportDataJsBtn">data.js İndir</button>
-    `;
-    const btn = document.getElementById('exportDataJsBtn');
-    if (btn) btn.addEventListener('click', downloadMergedDataJs);
-  }
-
   function renderFilterButtons() {
-    const hasCustom = ARACLAR.some(v => v.custom === true);
     const hasUnplated = ARACLAR.some(v => v.plakaBelli === false);
     const modelOrder = Array.from(new Set(ARACLAR.map(v => `${v.marka} ${v.model}`))).sort((a, b) => a.localeCompare(b, 'tr'));
     const filters = ['Tümü'];
-    if (hasCustom) filters.push('Elle Eklenenler');
     if (hasUnplated) filters.push('Yeni Alımlar (Plakasız)');
     filters.push(...modelOrder);
 
@@ -190,6 +316,13 @@
     const baseUnplated = BASE_ARACLAR.filter(v => v.plakaBelli === false).map(v => ({ ...v }));
     const baseNorms = new Set(basePlated.map(v => v.norm));
 
+    // GitHub'daki data.js artık bu plakayı içeriyorsa yerel tampon kaydını sessizce temizle
+    const pruned = customVehicles.filter(cv => cv.norm && !baseNorms.has(cv.norm));
+    if (pruned.length !== customVehicles.length) {
+      customVehicles = pruned;
+      saveCustomVehicles(customVehicles);
+    }
+
     const effectiveCustom = [];
     const seenCustom = new Set();
 
@@ -198,7 +331,6 @@
       seenCustom.add(cv.norm);
       effectiveCustom.push({ ...cv, custom: true, plakaBelli: true, adet: 1 });
 
-      // Plakasız yeni alım kontenjanından (aynı marka+model) 1 düş
       const key = normalize(`${cv.marka} ${cv.model}`);
       const matchUnp = baseUnplated.find(u => u.adet > 0 && normalize(`${u.marka} ${u.model}`) === key);
       if (matchUnp) matchUnp.adet -= 1;
@@ -218,7 +350,6 @@
     countLabel.textContent = `${totalVehicles} araç (${platedCount} plakalı)`;
     fleetToggleLabel.textContent = `Tüm Filo Listesini Gör (${totalVehicles} Araç)`;
 
-    renderFleetCustomBar();
     renderFilterButtons();
     if (fleetPanel.classList.contains('open')) {
       renderFleet();
@@ -252,20 +383,26 @@
     return v.yilEtiket || '-';
   }
 
-  function renderExactHtml(v, savedNotice = false) {
+  function renderExactHtml(v, savedMsg = '') {
     const isUnplated = v.plakaBelli === false;
-    const isCustom = v.custom === true;
+    const isLocalOnly = v.custom === true && !v.synced;
+    const isSyncedPending = v.custom === true && v.synced === true;
+
+    const statusPill = isSyncedPending
+      ? '<div class="custom-pill">GitHub\'a Kaydedildi</div>'
+      : (isLocalOnly ? '<div class="count-pill">Yerel Kayıt</div>' : '');
+
     const platePill = isUnplated
       ? `<div class="plate-pill unplated">Plaka Belirsiz</div><div class="count-pill">${v.adet} Adet</div>`
-      : `<div class="plate-pill"><span class="mini-tr">TR</span>${escapeHtml(v.plaka)}</div>${isCustom ? '<div class="custom-pill">Elle Eklendi</div>' : ''}`;
+      : `<div class="plate-pill"><span class="mini-tr">TR</span>${escapeHtml(v.plaka)}</div>${statusPill}`;
 
-    const noticeHtml = savedNotice
-      ? `<div class="add-saved-banner" role="status">✓ Plaka sisteme eklendi ve tüm sekmelerde aktif.</div>`
+    const noticeHtml = savedMsg
+      ? `<div class="add-saved-banner" role="status">${escapeHtml(savedMsg)}</div>`
       : '';
 
-    const customActionsHtml = isCustom
+    const localActionsHtml = isLocalOnly
       ? `<div class="exact-actions">
-           <button type="button" class="exact-action-btn" id="editCustomBtn">Düzenle</button>
+           <button type="button" class="exact-action-btn" id="syncLocalBtn">GitHub'a Gönder</button>
            <button type="button" class="exact-action-btn is-danger" id="deleteCustomBtn">Kaydı Sil</button>
          </div>`
       : '';
@@ -291,25 +428,21 @@
             <strong>${isUnplated ? `${v.adet} Adet` : escapeHtml(v.sinif || '-')}</strong>
           </div>
         </div>
-        ${customActionsHtml}
+        ${localActionsHtml}
       </div>
     `;
   }
 
-  function showExact(v, savedNotice = false) {
-    resultArea.innerHTML = renderExactHtml(v, savedNotice);
+  function showExact(v, savedMsg = '') {
+    resultArea.innerHTML = renderExactHtml(v, savedMsg);
 
-    if (v.custom === true) {
-      const editBtn = document.getElementById('editCustomBtn');
+    if (v.custom === true && !v.synced) {
+      const syncBtn = document.getElementById('syncLocalBtn');
       const deleteBtn = document.getElementById('deleteCustomBtn');
 
-      if (editBtn) {
-        editBtn.addEventListener('click', () => {
-          renderAddPlateForm({
-            initialPlate: v.plaka,
-            editingNorm: v.norm,
-            initialVehicle: v
-          });
+      if (syncBtn) {
+        syncBtn.addEventListener('click', () => {
+          renderAddPlateForm({ initialPlate: v.plaka, initialVehicle: v });
         });
       }
 
@@ -331,13 +464,16 @@
     }
   }
 
-  function renderAddPlateForm({ initialPlate = '', editingNorm = null, initialVehicle = null }) {
-    const isEdit = Boolean(editingNorm && initialVehicle);
+  function renderAddPlateForm({ initialPlate = '', initialVehicle = null }) {
     const formattedPlate = formatPlate(initialPlate || (initialVehicle ? initialVehicle.plaka : ''));
     const initMarka = initialVehicle ? initialVehicle.marka : '';
     const initModel = initialVehicle ? initialVehicle.model : '';
     const initYil = initialVehicle && initialVehicle.yil ? String(initialVehicle.yil) : '2026';
     const initTip = initialVehicle && initialVehicle.tip ? initialVehicle.tip : inferVehicleType(initMarka, initModel);
+
+    const savedToken = getSavedToken();
+    const detectedRepo = detectGitHubRepo();
+    const hasSavedToken = Boolean(savedToken);
 
     const knownBrands = Array.from(new Set(ARACLAR.map(v => v.marka).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'tr'));
     const knownModels = Array.from(new Set(ARACLAR.map(v => v.model).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'tr'));
@@ -353,8 +489,8 @@
     resultArea.innerHTML = `
       <form id="inlineAddPlateForm" class="card add-form-card" novalidate>
         <div class="add-form-head">
-          <strong>${isEdit ? 'Araç Kaydını Düzenle' : 'Yeni Plaka Kaydı Ekle'}</strong>
-          <span class="add-form-sub">Hemen tüm sekmelerde aktif olur</span>
+          <strong>Yeni Plaka Kaydı Ekle</strong>
+          <span class="add-form-sub">GitHub data.js listesine kalıcı işlenir</span>
         </div>
 
         <div class="add-presets-wrap">
@@ -431,10 +567,44 @@
           </div>
         </div>
 
+        <div class="gh-auth-section">
+          ${hasSavedToken ? `
+            <div id="ghConnectedBar" class="gh-connected-bar">
+              <span>✓ GitHub kalıcı kayıt bağlı <strong>(${escapeHtml(detectedRepo || 'depo seçin')})</strong></span>
+              <button type="button" id="ghChangeCredsBtn" class="link-btn">Değiştir</button>
+            </div>
+          ` : ''}
+          <div id="ghCredsFields" class="gh-creds-fields"${hasSavedToken && detectedRepo ? ' hidden' : ''}>
+            <div class="add-field full">
+              <label for="ghTokenField">GitHub Yazma Anahtarı (bir kez girilir, cihazda saklanır)</label>
+              <input
+                id="ghTokenField"
+                class="add-input add-input-token"
+                type="password"
+                value="${escapeHtml(savedToken)}"
+                placeholder="github_pat_..."
+                autocomplete="off"
+              />
+            </div>
+            <div class="add-field full">
+              <label for="ghRepoField">GitHub Deposu (GitHub Pages'te otomatik algılanır)</label>
+              <input
+                id="ghRepoField"
+                class="add-input"
+                type="text"
+                value="${escapeHtml(detectedRepo)}"
+                placeholder="kullanici/depo-adi"
+                autocomplete="off"
+              />
+            </div>
+            ${hasSavedToken ? `<button type="button" id="ghClearTokenBtn" class="link-btn gh-clear-link">Kayıtlı anahtarı sil</button>` : ''}
+          </div>
+        </div>
+
         <div id="addPlateError" class="add-form-error" role="alert" hidden></div>
 
         <div class="add-form-actions">
-          <button type="submit" class="primary-btn add-submit-btn">${isEdit ? 'Değişiklikleri Kaydet' : 'Sisteme Ekle'}</button>
+          <button type="submit" id="addSubmitBtn" class="primary-btn add-submit-btn">Sisteme Ekle</button>
           <button type="button" id="cancelAddPlateBtn" class="add-cancel-btn">Vazgeç</button>
         </div>
       </form>
@@ -446,10 +616,17 @@
     const modelField = document.getElementById('addModelField');
     const yearField = document.getElementById('addYearField');
     const typeField = document.getElementById('addTypeField');
+    const tokenField = document.getElementById('ghTokenField');
+    const repoField = document.getElementById('ghRepoField');
+    const ghCredsFields = document.getElementById('ghCredsFields');
+    const ghConnectedBar = document.getElementById('ghConnectedBar');
+    const ghChangeCredsBtn = document.getElementById('ghChangeCredsBtn');
+    const ghClearTokenBtn = document.getElementById('ghClearTokenBtn');
+    const submitBtn = document.getElementById('addSubmitBtn');
     const errBox = document.getElementById('addPlateError');
     const cancelBtn = document.getElementById('cancelAddPlateBtn');
 
-    let userTouchedType = isEdit;
+    let userTouchedType = Boolean(initialVehicle);
 
     function maybeAutoType() {
       if (userTouchedType || !typeField) return;
@@ -460,6 +637,21 @@
     typeField.addEventListener('change', () => { userTouchedType = true; });
     brandField.addEventListener('input', maybeAutoType);
     modelField.addEventListener('input', maybeAutoType);
+
+    if (ghChangeCredsBtn && ghCredsFields) {
+      ghChangeCredsBtn.addEventListener('click', () => {
+        ghCredsFields.hidden = !ghCredsFields.hidden;
+      });
+    }
+
+    if (ghClearTokenBtn) {
+      ghClearTokenBtn.addEventListener('click', () => {
+        clearGitHubToken();
+        if (tokenField) tokenField.value = '';
+        if (ghConnectedBar) ghConnectedBar.hidden = true;
+        if (ghCredsFields) ghCredsFields.hidden = false;
+      });
+    }
 
     form.querySelectorAll('[data-preset-idx]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -475,14 +667,11 @@
     });
 
     cancelBtn.addEventListener('click', () => {
-      if (isEdit && initialVehicle) {
-        showExact(initialVehicle, false);
-      } else {
-        handleSearch();
-      }
+      if (initialVehicle) showExact(initialVehicle, '');
+      else handleSearch();
     });
 
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       errBox.hidden = true;
 
@@ -494,6 +683,8 @@
       const yilRaw = yearField.value.trim();
       const yil = yilRaw ? Number(yilRaw) : null;
       const tip = typeField.value || inferVehicleType(marka, model);
+      const token = (tokenField ? tokenField.value : getSavedToken()).trim();
+      const repo = cleanRepoSlug((repoField ? repoField.value : '') || detectGitHubRepo());
 
       if (!norm || norm.length < 4) {
         errBox.textContent = 'Lütfen geçerli bir plaka yazın (ör. 09 DB 123).';
@@ -519,11 +710,18 @@
         yearField.focus();
         return;
       }
-
-      const duplicate = ARACLAR.find(v => v.plakaBelli !== false && v.norm === norm && v.norm !== editingNorm);
-      if (duplicate) {
-        errBox.textContent = `${duplicate.plaka} plakası sistemde zaten kayıtlı (${duplicate.marka} ${duplicate.model}).`;
+      if (!token) {
+        if (ghCredsFields) ghCredsFields.hidden = false;
+        errBox.textContent = 'Listeyi kalıcı güncellemek için GitHub yazma anahtarınızı bir kez girin.';
         errBox.hidden = false;
+        if (tokenField) tokenField.focus();
+        return;
+      }
+      if (!repo || !repo.includes('/')) {
+        if (ghCredsFields) ghCredsFields.hidden = false;
+        errBox.textContent = 'GitHub depo adını "kullanici/depo-adi" şeklinde yazın.';
+        errBox.hidden = false;
+        if (repoField) repoField.focus();
         return;
       }
 
@@ -537,25 +735,50 @@
         sinif: 'Otobüs',
         adet: 1,
         plakaBelli: true,
-        custom: true
+        custom: true,
+        synced: true
       };
 
-      if (isEdit) {
-        customVehicles = customVehicles.filter(item => item.norm !== editingNorm);
-      }
-      customVehicles = customVehicles.filter(item => item.norm !== norm);
-      customVehicles.push(newRecord);
-      saveCustomVehicles(customVehicles);
-      rebuildFleet(true);
+      submitBtn.disabled = true;
+      cancelBtn.disabled = true;
+      submitBtn.textContent = 'GitHub listesine ekleniyor...';
 
-      input.value = newRecord.plaka;
-      clearBtn.classList.add('visible');
-      const liveRec = findByPlate(newRecord.plaka) || newRecord;
-      showExact(liveRec, true);
+      try {
+        const res = await commitVehicleToGitHub(newRecord, token, repo);
+        saveGitHubCreds(token, repo);
+
+        const finalRec = res.alreadyExisted
+          ? { ...res.record, custom: true, synced: true }
+          : newRecord;
+
+        customVehicles = customVehicles.filter(item => item.norm !== finalRec.norm);
+        customVehicles.push(finalRec);
+        saveCustomVehicles(customVehicles);
+        rebuildFleet(true);
+
+        input.value = finalRec.plaka;
+        clearBtn.classList.add('visible');
+        const liveRec = findByPlate(finalRec.plaka) || finalRec;
+        const msg = res.alreadyExisted
+          ? `ℹ ${finalRec.plaka} GitHub listesinde zaten kayıtlıydı, ekrana alındı.`
+          : `✓ ${finalRec.plaka} GitHub'daki data.js dosyasına kalıcı olarak eklendi! (~1 dk içinde herkeste güncellenir)`;
+        showExact(liveRec, msg);
+      } catch (err) {
+        submitBtn.disabled = false;
+        cancelBtn.disabled = false;
+        submitBtn.textContent = 'Sisteme Ekle';
+        if (ghCredsFields && (err.message.includes('anahtar') || err.message.includes('depo') || err.message.includes('izin'))) {
+          ghCredsFields.hidden = false;
+        }
+        errBox.textContent = err.message || 'GitHub güncellemesi başarısız oldu.';
+        errBox.hidden = false;
+      }
     });
 
     if (!initMarka) {
       brandField.focus();
+    } else if (!hasSavedToken && tokenField) {
+      tokenField.focus();
     } else {
       modelField.focus();
     }
@@ -570,7 +793,7 @@
          </div>`
       : `<div class="item-left">
            <span class="item-plate">${escapeHtml(v.plaka)}</span>
-           ${v.custom ? '<span class="item-custom-tag">Elle Eklendi</span>' : ''}
+           ${v.custom && v.synced ? '<span class="item-custom-tag">Yeni Eklendi</span>' : ''}
          </div>`;
 
     return `
@@ -591,7 +814,7 @@
         if (!v) return;
         input.value = v.plakaBelli !== false ? v.plaka : `${v.marka} ${v.model}`;
         clearBtn.classList.add('visible');
-        showExact(v, false);
+        showExact(v, '');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
@@ -622,7 +845,7 @@
     }
 
     if (indexedMatches.length === 1) {
-      showExact(indexedMatches[0].v, false);
+      showExact(indexedMatches[0].v, '');
       return;
     }
 
@@ -651,7 +874,7 @@
 
     const exact = findByPlate(raw);
     if (exact) {
-      showExact(exact, false);
+      showExact(exact, '');
       return;
     }
 
@@ -736,8 +959,6 @@
     ARACLAR.forEach((v, idx) => {
       if (activeFilter === 'Tümü') {
         indexed.push({ v, idx });
-      } else if (activeFilter === 'Elle Eklenenler') {
-        if (v.custom === true) indexed.push({ v, idx });
       } else if (activeFilter === 'Yeni Alımlar (Plakasız)') {
         if (v.plakaBelli === false) indexed.push({ v, idx });
       } else if (`${v.marka} ${v.model}` === activeFilter) {
@@ -761,10 +982,8 @@
     if (isOpen) renderFleet();
   });
 
-  // İlk açılışta varsa elle eklenmiş araçları ARACLAR dizisine birleştir
   rebuildFleet(false);
 
-  // Expose helper API for live.js & daily-log.js
   window.ATOSIS = {
     normalize,
     formatPlate,
