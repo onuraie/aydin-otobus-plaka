@@ -763,4 +763,8 @@
       if (appShell) appShell.classList.remove('is-daily-view');
     });
   });
+
+  document.addEventListener('atosis:fleet-updated', () => {
+    if (lastMergedDoc) renderDailyView(lastMergedDoc);
+  });
 })();

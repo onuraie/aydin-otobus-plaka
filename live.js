@@ -1197,7 +1197,7 @@
               <strong>İstikamet:</strong> ${destPopupHtml}<br/>
               <strong>Pusula:</strong> ${compassPopupHtml}${v.yil ? `<br/><strong>Yıl:</strong> ${escapeHtml(v.yil)}` : ''}${v.hiz !== null ? ` • <strong>Hız:</strong> ${escapeHtml(v.hiz)} km/s` : ''}${v.editDate ? `<br/><strong>GPS:</strong> ${escapeHtml(v.editDate)}` : ''}
             </div>
-            ${v.matched ? `<button type="button" class="popup-btn" data-open-plate="${escapeHtml(v.plaka)}">Plaka Sorguda Aç</button>` : ''}
+            ${(!v.isRail && v.plaka && v.plaka !== 'Bilinmiyor') ? `<button type="button" class="popup-btn" data-open-plate="${escapeHtml(v.plaka)}">${v.matched ? 'Plaka Sorguda Aç' : 'Plakayı ATOSİS\'e Ekle'}</button>` : ''}
           </div>
         `;
 
@@ -1559,6 +1559,11 @@
     if (isFullscreen) exitFullscreen();
     if (appShell) appShell.classList.remove('is-live-view');
     stopPolling();
+  });
+
+  document.addEventListener('atosis:fleet-updated', () => {
+    if (hasLoadedOnce) applyFiltersAndRender(false);
+    else updateFilterControls([]);
   });
 
   window.addEventListener('online', () => {
