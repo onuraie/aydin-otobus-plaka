@@ -23,12 +23,6 @@
   const liveModeTitle = document.getElementById('liveModeTitle');
   const liveModeDesc = document.getElementById('liveModeDesc');
   const settingsToggleBtn = document.getElementById('settingsToggleBtn');
-  const workerSettings = document.getElementById('workerSettings');
-  const workerUrlInput = document.getElementById('workerUrlInput');
-  const saveWorkerBtn = document.getElementById('saveWorkerBtn');
-  const testWorkerBtn = document.getElementById('testWorkerBtn');
-  const resetWorkerBtn = document.getElementById('resetWorkerBtn');
-  const workerSaveMsg = document.getElementById('workerSaveMsg');
   const lineSelect = document.getElementById('lineSelect');
   const liveLineChips = document.getElementById('liveLineChips');
   const refreshLiveBtn = document.getElementById('refreshLiveBtn');
@@ -75,6 +69,8 @@
   let markerLayer = null;
   let routeLayer = null;
   let trafficLayer = null;
+  let baseLayerMap = null;
+  let activeBaseLayer = null;
   let isTrafficOn = false;
   let trafficRefreshTimer = null;
   let isFullscreen = false;
@@ -440,6 +436,12 @@
     });
   }
   populateRouteSelect();
+  if (window.ATOSIS_PREFS && lineSelect) {
+    const defHat = window.ATOSIS_PREFS.get().defaultLiveHat;
+    if (defHat && Array.from(lineSelect.options).some(o => o.value === defHat)) {
+      lineSelect.value = defHat;
+    }
+  }
 
   function getHatDisplayLabel(code) {
     if (code === 'efeler') return 'Efeler (12 Hat)';
@@ -733,10 +735,20 @@
 
     trafficLayer = buildTrafficLayer();
 
-    googleStreet.addTo(map);
+    baseLayerMap = {
+      google: googleStreet,
+      hybrid: googleHybrid,
+      osm: osmLayer,
+      esri: esriStreet
+    };
+    const prefLayerKey = (window.ATOSIS_PREFS && window.ATOSIS_PREFS.get().defaultMapLayer) || 'google';
+    activeBaseLayer = baseLayerMap[prefLayerKey] || googleStreet;
+    activeBaseLayer.addTo(map);
 
     const mapEl = document.getElementById('liveMap');
+    if (mapEl) mapEl.classList.toggle('is-satellite', prefLayerKey === 'hybrid');
     map.on('baselayerchange', (e) => {
+      activeBaseLayer = e.layer;
       if (mapEl) mapEl.classList.toggle('is-satellite', e.name === 'Uydu (Hibrit)');
     });
 
@@ -769,6 +781,9 @@
 
     routeLayer = L.layerGroup().addTo(map);
     markerLayer = L.layerGroup().addTo(map);
+    if (window.ATOSIS_PREFS && window.ATOSIS_PREFS.get().defaultTrafficOn) {
+      setTrafficEnabled(true);
+    }
     setTimeout(() => map.invalidateSize(), 100);
     return true;
   }
@@ -1158,7 +1173,8 @@
         const dirBadgeHtml = v.heading !== null
           ? `<span class="bus-dir-badge" title="Pusula: ${escapeHtml(v.compass.label)} (${Math.round(v.heading)}°)">${renderDirArrowSvg(v.heading, 11)}</span>`
           : '';
-        const destTagHtml = v.destShort
+        const showDestTagsPref = !window.ATOSIS_PREFS || window.ATOSIS_PREFS.get().showDestTags !== false;
+        const destTagHtml = (showDestTagsPref && v.destShort)
           ? `<div class="bus-dest-tag" title="${escapeHtml(v.destLabel)}">→ ${escapeHtml(v.destShort)}</div>`
           : '';
         const markerLineLabel = v.isRail ? '🚆 AYBAN' : escapeHtml(v.hat);
@@ -1197,7 +1213,7 @@
               <strong>İstikamet:</strong> ${destPopupHtml}<br/>
               <strong>Pusula:</strong> ${compassPopupHtml}${v.yil ? `<br/><strong>Yıl:</strong> ${escapeHtml(v.yil)}` : ''}${v.hiz !== null ? ` • <strong>Hız:</strong> ${escapeHtml(v.hiz)} km/s` : ''}${v.editDate ? `<br/><strong>GPS:</strong> ${escapeHtml(v.editDate)}` : ''}
             </div>
-            ${(!v.isRail && v.plaka && v.plaka !== 'Bilinmiyor') ? `<button type="button" class="popup-btn" data-open-plate="${escapeHtml(v.plaka)}">${v.matched ? 'Plaka Sorguda Aç' : 'Plakayı ATOSİS\'e Ekle'}</button>` : ''}
+            ${(!v.isRail && v.plaka && v.plaka !== 'Bilinmiyor' && (v.matched || (window.ATOSIS_ADMIN && window.ATOSIS_ADMIN.isLoggedIn()))) ? `<button type="button" class="popup-btn" data-open-plate="${escapeHtml(v.plaka)}">${v.matched ? 'Plaka Sorguda Aç' : 'Plakayı ATOSİS\'e Ekle'}</button>` : ''}
           </div>
         `;
 
@@ -1272,10 +1288,13 @@
       const destListHtml = v.destLabel
         ? `<span class="dest-list-badge">→ ${escapeHtml(v.destLabel)}</span>`
         : '';
+      const icoHtml = (window.ATOSIS && window.ATOSIS.getVehicleIconSvg)
+        ? `<span class="live-item-ico" style="color:${v.color}">${window.ATOSIS.getVehicleIconSvg(v.tip, 14)}</span>`
+        : '';
       return `
-      <button type="button" class="list-item" data-live-idx="${i}">
+      <button type="button" class="list-item" style="--veh-color:${v.color}" data-live-idx="${i}">
         <div class="item-left">
-          <span class="item-plate">${escapeHtml(v.plaka)}</span>
+          <span class="item-plate">${icoHtml}${escapeHtml(v.plaka)}</span>
           <span class="type-badge" style="background:${v.color}">${v.isRail ? "🚆 AYBAN" : "Hat " + escapeHtml(v.hat)} • ${escapeHtml(v.tip)}</span>
           ${destListHtml}
         </div>
@@ -1292,7 +1311,7 @@
         const v = list[Number(btn.dataset.liveIdx)];
         if (map && v) {
           map.flyTo([v.lat, v.lng], 15, { duration: 0.6 });
-          if (!isFullscreen) window.scrollTo({ top: 140, behavior: 'smooth' });
+          if (!isFullscreen && document.documentElement.getAttribute('data-ui') !== 'desktop') window.scrollTo({ top: 72, behavior: 'smooth' });
         }
       });
     });
@@ -1372,12 +1391,17 @@
     });
   }
 
-  function startPolling() {
+  function startPolling(skipInitialFetch = false) {
     stopPolling();
-    fetchAndRender(true);
-    pollTimer = setInterval(() => {
-      if (isLiveTabActive) fetchAndRender(false);
-    }, cfg.REFRESH_INTERVAL_MS || 12000);
+    if (!skipInitialFetch) fetchAndRender(true);
+    const interval = window.ATOSIS_PREFS
+      ? Number(window.ATOSIS_PREFS.get().refreshIntervalMs)
+      : (cfg.REFRESH_INTERVAL_MS || 12000);
+    if (interval > 0) {
+      pollTimer = setInterval(() => {
+        if (isLiveTabActive) fetchAndRender(false);
+      }, interval);
+    }
   }
 
   function stopPolling() {
@@ -1387,6 +1411,8 @@
     }
   }
 
+  syncActiveChip();
+  if (fsActiveHatLabel) fsActiveHatLabel.textContent = getHatDisplayLabel(getSelectedHat());
   // Başlangıçta boş tip filtrelerini ve model/yıl listelerini doldur
   updateFilterControls([]);
 
@@ -1426,52 +1452,69 @@
   if (fsTabRoutes) fsTabRoutes.addEventListener('click', () => switchFsSubtab('routes'));
   if (fsTabFilter) fsTabFilter.addEventListener('click', () => switchFsSubtab('filter'));
 
-  settingsToggleBtn.addEventListener('click', () => {
-    workerSettings.classList.toggle('open');
-    workerUrlInput.value = getWorkerUrl();
-    workerSaveMsg.textContent = '';
-  });
+  if (settingsToggleBtn) {
+    settingsToggleBtn.addEventListener('click', () => {
+      if (window.ATOSIS_PREFS) window.ATOSIS_PREFS.openSettingsModal(true);
+    });
+  }
 
-  saveWorkerBtn.addEventListener('click', () => {
-    const val = workerUrlInput.value.trim().replace(/\/+$/, '');
+  function setWorkerUrlValue(rawVal) {
+    const val = String(rawVal || '').trim().replace(/\/+$/, '');
     try {
       if (val) localStorage.setItem(STORAGE_KEY, val);
       else localStorage.removeItem(STORAGE_KEY);
     } catch (_) {}
-    workerSaveMsg.textContent = val ? 'Kaydedildi, bağlanıyor...' : 'Varsayılan adrese dönüldü.';
     drawnRouteKey = '';
-    fetchAndRender(true);
-  });
-
-  if (testWorkerBtn) {
-    testWorkerBtn.addEventListener('click', async () => {
-      const val = (workerUrlInput.value.trim() || getWorkerUrl()).replace(/\/+$/, '');
-      if (!val) {
-        workerSaveMsg.textContent = 'Önce bir köprü adresi yazın.';
-        return;
-      }
-      workerSaveMsg.textContent = 'ASİS token test ediliyor...';
-      try {
-        const r = await fetch(`${val}/health?test=1`, { cache: 'no-store' });
-        const j = await r.json();
-        if (j.ok && j.tokenOk) {
-          workerSaveMsg.textContent = `Başarılı! ASİS token alındı (${j.routeCount || 39} hat hazır).`;
-        } else {
-          workerSaveMsg.textContent = `Hata: ${j.error || 'Token alınamadı'}`;
-        }
-      } catch (err) {
-        workerSaveMsg.textContent = `Erişim hatası: ${err.message}`;
-      }
-    });
+    if (isLiveTabActive || hasLoadedOnce) fetchAndRender(true);
   }
 
-  resetWorkerBtn.addEventListener('click', () => {
-    workerUrlInput.value = '';
-    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
-    workerSaveMsg.textContent = 'Varsayılan ayar geri yüklendi.';
-    drawnRouteKey = '';
-    fetchAndRender(true);
+  async function testWorkerUrlValue(rawVal) {
+    const val = String(rawVal || getWorkerUrl()).trim().replace(/\/+$/, '');
+    if (!val) return { ok: false, message: 'Önce bir köprü adresi yazın.' };
+    try {
+      const r = await fetch(`${val}/health?test=1`, { cache: 'no-store' });
+      const j = await r.json();
+      if (j.ok && j.tokenOk) {
+        return { ok: true, message: `✓ Başarılı! ASİS token alındı (${j.routeCount || 39} hat hazır).` };
+      }
+      return { ok: false, message: `Hata: ${j.error || 'Token alınamadı'}` };
+    } catch (err) {
+      return { ok: false, message: `Erişim hatası: ${err.message}` };
+    }
+  }
+
+  document.addEventListener('atosis:prefs-changed', (e) => {
+    const detail = e.detail || {};
+    const p = detail.prefs || {};
+    const keys = detail.changedKeys || [];
+    if (keys.includes('showDestTags') && hasLoadedOnce) {
+      applyFiltersAndRender(false);
+    }
+    if (keys.includes('refreshIntervalMs') && isLiveTabActive) {
+      startPolling(true);
+    }
+    if (keys.includes('defaultMapLayer') && map && baseLayerMap && baseLayerMap[p.defaultMapLayer]) {
+      const target = baseLayerMap[p.defaultMapLayer];
+      if (activeBaseLayer && activeBaseLayer !== target && map.hasLayer(activeBaseLayer)) {
+        map.removeLayer(activeBaseLayer);
+      }
+      if (!map.hasLayer(target)) target.addTo(map);
+      activeBaseLayer = target;
+      const mapEl = document.getElementById('liveMap');
+      if (mapEl) mapEl.classList.toggle('is-satellite', p.defaultMapLayer === 'hybrid');
+    }
+    if (keys.includes('defaultTrafficOn') && map && trafficLayer) {
+      setTrafficEnabled(Boolean(p.defaultTrafficOn));
+    }
   });
+
+  window.ATOSIS_LIVE = {
+    getWorkerUrl,
+    setWorkerUrl: setWorkerUrlValue,
+    resetWorkerUrl: () => setWorkerUrlValue(''),
+    testWorkerUrl: testWorkerUrlValue,
+    refreshNow: () => fetchAndRender(false)
+  };
 
   if (lineSelect) {
     lineSelect.addEventListener('change', () => {
@@ -1564,6 +1607,17 @@
   document.addEventListener('atosis:fleet-updated', () => {
     if (hasLoadedOnce) applyFiltersAndRender(false);
     else updateFilterControls([]);
+  });
+
+  document.addEventListener('atosis:admin-changed', () => {
+    if (hasLoadedOnce) applyFiltersAndRender(false);
+  });
+
+  document.addEventListener('atosis:layout-changed', () => {
+    if (map && isLiveTabActive) {
+      setTimeout(() => map.invalidateSize(), 120);
+      setTimeout(() => map.invalidateSize(), 300);
+    }
   });
 
   window.addEventListener('online', () => {

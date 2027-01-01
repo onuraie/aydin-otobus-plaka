@@ -1,10 +1,11 @@
-const CACHE_NAME = 'atosis-v2-vercel-25';
+const CACHE_NAME = 'atosis-v2-vercel-28';
 const DATA_TIMEOUT_MS = 3000;
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './config.js',
+  './settings.js',
   './routes.js',
   './app.js',
   './ayban.js',

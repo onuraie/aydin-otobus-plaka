@@ -693,6 +693,7 @@
   let liveSign = null;
   let guideMode = 'route'; // 'route' | 'custom'
   let guideRouteCtx = null;
+  let lastLiveHat = 'all';
 
   const guideCanvas = document.getElementById('polarisGuideCanvas');
   const guidePresetRow = document.getElementById('polarisPresetRow');
@@ -715,13 +716,16 @@
     });
   }
 
-  function applyPreset(presetId) {
+  function applyPreset(presetId, syncPrefs = true) {
     if (!PRESETS[presetId]) return;
     activePreset = presetId;
     savePreset(presetId);
     if (guideSign) guideSign.setPreset(presetId);
     if (liveSign) liveSign.setPreset(presetId);
     syncPresetButtons();
+    if (syncPrefs && window.ATOSIS_PREFS) {
+      window.ATOSIS_PREFS.set({ polarisPreset: presetId });
+    }
   }
 
   function refreshGuideDisplay() {
@@ -816,6 +820,19 @@
     });
   }
 
+
+  document.addEventListener('atosis:prefs-changed', (e) => {
+    const detail = e.detail || {};
+    const p = detail.prefs || {};
+    const keys = detail.changedKeys || [];
+    if (keys.includes('polarisPreset') && p.polarisPreset && p.polarisPreset !== activePreset) {
+      applyPreset(p.polarisPreset, false);
+    }
+    if (keys.includes('showLivePolaris') && window.ATOSIS_POLARIS) {
+      window.ATOSIS_POLARIS.updateLiveRoute(lastLiveHat);
+    }
+  });
+
   window.ATOSIS_POLARIS = {
     updateGuideRoute({ code, name, dirIndex = 0 }) {
       guideRouteCtx = { code, name, dirIndex };
@@ -825,10 +842,12 @@
     },
 
     updateLiveRoute(hatCode) {
+      lastLiveHat = hatCode;
       if (!liveWrap || !liveSign) return;
+      const enabled = !window.ATOSIS_PREFS || window.ATOSIS_PREFS.get().showLivePolaris !== false;
       const isSingle = Boolean(hatCode && hatCode !== 'all' && hatCode !== 'efeler');
-      liveWrap.hidden = !isSingle;
-      if (!isSingle) return;
+      liveWrap.hidden = !(enabled && isSingle);
+      if (!enabled || !isSingle) return;
       const parsed = parseRouteForSign(hatCode, '', 0);
       liveSign.setContent(parsed);
     },

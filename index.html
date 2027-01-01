@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Aydın Otobüs Sorgulama Sistemi (ATOSİS)</title>
-  <meta name="description" content="Aydın Otobüs Sorgulama Sistemi (ATOSİS) — Plakadan marka, model, araç tipi sorgulama ve canlı harita." />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="Aydın Otobüs Sorgulama Sistemi (ATOSİS) — Plakadan marka, model, araç tipi sorgulama, Polaris tabela ve canlı harita." />
+  <meta name="theme-color" content="#070b14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ATOSİS" />
@@ -19,267 +19,345 @@
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
     crossorigin=""
   />
+  <script>
+    (function(){
+      try{
+        var p=JSON.parse(localStorage.getItem('atosis_prefs_v1')||'{}');
+        if(p.theme==='light'||p.theme==='dark') document.documentElement.setAttribute('data-theme',p.theme);
+        var ui=p.uiMode==='desktop'||p.uiMode==='mobile'?p.uiMode:(window.innerWidth>=960?'desktop':'mobile');
+        document.documentElement.setAttribute('data-ui',ui);
+      }catch(e){
+        document.documentElement.setAttribute('data-ui',window.innerWidth>=960?'desktop':'mobile');
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
+  <!-- SABİT ÜST KOMUTA ÇUBUĞU -->
+  <header class="topbar" role="banner">
+    <div class="topbar-inner">
+      <div class="brand-lockup">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="13" rx="3"/>
+            <path d="M3 11h18"/>
+            <circle cx="7.5" cy="14.5" r="1" fill="currentColor"/>
+            <circle cx="16.5" cy="14.5" r="1" fill="currentColor"/>
+            <path d="M6 17v2M18 17v2"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1 class="brand-name">ATOSİS</h1>
+            <span class="brand-city-pill">AYDIN</span>
+          </div>
+          <span id="topFleetBadge" class="brand-sub">Aydın Otobüs Sorgulama Sistemi</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="settingsFooterBtn" class="topbar-btn" type="button" title="Ayarlar" aria-label="Ayarlar">
+          <svg class="tb-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span class="tb-label">Ayarlar</span>
+        </button>
+        <button id="adminFooterBtn" class="topbar-btn admin-footer-btn" type="button" title="Yönetici Girişi" aria-label="Yönetici Girişi">
+          <span class="tb-lock-ico" aria-hidden="true">🔒</span>
+          <span class="tb-label">Yönetici</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ADAPTİF NAVİGASYON (Masaüstünde üst bar ortasında, mobilde alt sabit çubukta) -->
+  <nav class="tab-bar tab-bar-4" role="tablist" aria-label="Görünüm Seçimi">
+    <button id="tabLookup" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="panelLookup">
+      <svg class="tab-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"/>
+        <path d="m20 20-3.5-3.5"/>
+      </svg>
+      <span class="tab-text-full">Plaka Sorgu</span>
+      <span class="tab-text-short">Sorgu</span>
+    </button>
+    <button id="tabLive" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelLive">
+      <span class="tab-ico-wrap" aria-hidden="true">
+        <svg class="tab-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"/>
+          <circle cx="12" cy="11" r="2.2"/>
+        </svg>
+        <span class="live-dot"></span>
+      </span>
+      <span class="tab-text-full">Canlı Takip</span>
+      <span class="tab-text-short">Canlı</span>
+    </button>
+    <button id="tabRoutes" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelRoutes">
+      <svg class="tab-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="6" cy="19" r="2.5"/>
+        <circle cx="18" cy="5" r="2.5"/>
+        <path d="M8.5 19H14a4 4 0 0 0 0-8H10a4 4 0 0 1 0-8h5.5"/>
+      </svg>
+      <span class="tab-text-full">Hatlar</span>
+      <span class="tab-text-short">Hatlar</span>
+    </button>
+    <button id="tabDaily" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelDaily">
+      <svg class="tab-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="17" rx="2"/>
+        <path d="M16 2v4M8 2v4M3 10h18M8 14h4M8 17h8"/>
+      </svg>
+      <span class="tab-text-full">Günlük Kayıt</span>
+      <span class="tab-text-short">Kayıt</span>
+    </button>
+  </nav>
+
   <main class="app">
-    <header class="header">
-      <div class="badge-top">Aydın Otobüs Sorgulama Sistemi</div>
-      <h1>ATOSİS</h1>
-      <p>Plaka veya model yazın; marka, model ve araç tipini anında görün.</p>
-    </header>
-
-    <nav class="tab-bar tab-bar-4" role="tablist" aria-label="Görünüm Seçimi">
-      <button id="tabLookup" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="panelLookup">
-        Plaka Sorgu
-      </button>
-      <button id="tabLive" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelLive">
-        <span class="live-dot" aria-hidden="true"></span>
-        Canlı Takip
-      </button>
-      <button id="tabRoutes" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelRoutes">
-        Hatlar
-      </button>
-      <button id="tabDaily" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelDaily">
-        Günlük Kayıt
-      </button>
-    </nav>
-
     <!-- SEKME 1: PLAKA SORGU -->
     <div id="panelLookup" class="tab-panel active" role="tabpanel" aria-labelledby="tabLookup">
-      <section aria-label="Plaka Arama">
-        <div class="plate-box">
-          <div class="tr-strip" aria-hidden="true">TR</div>
-          <input
-            id="plateInput"
-            class="plate-input"
-            type="text"
-            inputmode="text"
-            autocomplete="off"
-            autocapitalize="characters"
-            spellcheck="false"
-            placeholder="09 DJ 638"
-            aria-label="Araç plakası veya model"
-            autofocus
-          />
-          <button id="clearBtn" class="clear-btn" type="button" aria-label="Temizle">✕</button>
-        </div>
-        <div class="hint">
-          <span>Örnek: 09 DJ 638, 700 veya Procity</span>
-          <span id="countLabel"></span>
-        </div>
-        <div class="info-note" role="note">
-          <svg class="info-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd" />
-          </svg>
-          <span>Araçların plaka bilgisine <strong>Aykart</strong> uygulaması üzerinden erişebilirsiniz.</span>
-        </div>
-        <div class="quick-chips" aria-label="Hızlı örnekler">
-          <button type="button" class="chip" data-q="09 DJ 638">09 DJ 638 (Körüklü)</button>
-          <button type="button" class="chip" data-q="09 DB 700">09 DB 700</button>
-          <button type="button" class="chip" data-q="09 DJ 485">09 DJ 485</button>
-          <button type="button" class="chip" data-q="Kent LF">Kent LF (12 m)</button>
-        </div>
-      </section>
+      <div class="lookup-workspace">
+        <div class="lookup-left">
+          <section class="search-hero-card" aria-label="Plaka Arama">
+            <div class="search-hero-head">
+              <h2>Plaka &amp; Model Sorgu</h2>
+              <span id="countLabel" class="hero-count-pill"></span>
+            </div>
 
-      <section id="resultArea" class="result-area"></section>
+            <div class="plate-box">
+              <div class="tr-strip" aria-hidden="true">
+                <span class="tr-stars">•••</span>
+                <span>TR</span>
+              </div>
+              <input
+                id="plateInput"
+                class="plate-input"
+                type="text"
+                inputmode="text"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                placeholder="09 DJ 638"
+                aria-label="Araç plakası veya model"
+                autofocus
+              />
+              <button id="clearBtn" class="clear-btn" type="button" aria-label="Temizle">✕</button>
+            </div>
 
-      <button id="fleetToggle" class="fleet-toggle" type="button" aria-expanded="false">
-        <span id="fleetToggleLabel">Tüm Filo Listesini Gör</span>
-        <span class="arrow">▼</span>
-      </button>
+            <div class="hint">
+              <span>Örnek: 09 DJ 638, 700 veya Procity</span>
+            </div>
 
-      <section id="fleetPanel" class="fleet-panel">
-        <div id="filterRow" class="filter-row"></div>
-        <div id="fleetList" class="list"></div>
-      </section>
+            <div class="quick-chips" aria-label="Hızlı örnekler">
+              <button type="button" class="chip" data-q="09 DJ 638">09 DJ 638 (Körüklü)</button>
+              <button type="button" class="chip" data-q="09 DB 700">09 DB 700</button>
+              <button type="button" class="chip" data-q="09 DJ 485">09 DJ 485</button>
+              <button type="button" class="chip" data-q="Kent LF">Kent LF (12 m)</button>
+            </div>
+          </section>
+
+          <section id="resultArea" class="result-area"></section>
+
+          <div id="fleetSummaryStrip" class="fleet-summary-strip" aria-label="Filo özet dağılımı"></div>
+
+          <div class="info-note" role="note">
+            <svg class="info-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd" />
+            </svg>
+            <span>Araçların plaka bilgisine <strong>Aykart</strong> uygulaması üzerinden erişebilirsiniz.</span>
+          </div>
+        </div>
+
+        <div class="lookup-right">
+          <button id="fleetToggle" class="fleet-toggle" type="button" aria-expanded="false">
+            <span id="fleetToggleLabel">Tüm Filo Listesini Gör</span>
+            <span class="arrow">▼</span>
+          </button>
+
+          <section id="fleetPanel" class="fleet-panel" aria-label="Aydın Belediye Otobüs Filosu">
+            <div class="fleet-panel-head">
+              <strong id="fleetDesktopHeading">Tüm Filo Listesi</strong>
+              <span id="fleetShowingCount" class="fs-count-badge"></span>
+            </div>
+            <div id="filterRow" class="filter-row"></div>
+            <div id="fleetList" class="list fleet-grid"></div>
+          </section>
+        </div>
+      </div>
     </div>
 
     <!-- SEKME 2: CANLI TAKİP -->
     <div id="panelLive" class="tab-panel" role="tabpanel" aria-labelledby="tabLive">
-      <div id="liveBanner" class="live-banner demo" role="status">
-        <div class="live-banner-text">
-          <strong id="liveModeTitle">Önizleme Modu</strong>
-          <span id="liveModeDesc">Canlı GPS bağlantısı hazırlanıyor...</span>
-        </div>
-        <button id="settingsToggleBtn" class="mini-btn" type="button">Ayarlar</button>
-      </div>
-
-      <div id="workerSettings" class="settings-box">
-        <label for="workerUrlInput" class="settings-label">Canlı Veri Köprüsü Adresi (Vercel / Worker)</label>
-        <div class="settings-row">
-          <input
-            id="workerUrlInput"
-            class="settings-input"
-            type="url"
-            placeholder="https://atosis-v2-vercel-proxy.vercel.app"
-            autocomplete="off"
-          />
-          <button id="saveWorkerBtn" class="primary-btn" type="button">Bağlan</button>
-        </div>
-        <div class="settings-actions">
-          <div class="settings-btn-group">
-            <button id="testWorkerBtn" class="link-btn" type="button">Bağlantıyı Test Et</button>
-            <button id="resetWorkerBtn" class="link-btn" type="button">Önizleme Moduna Dön</button>
+      <div class="live-top-deck">
+        <div id="liveBanner" class="live-banner demo" role="status">
+          <div class="live-banner-text">
+            <strong id="liveModeTitle">Önizleme Modu</strong>
+            <span id="liveModeDesc">Canlı GPS bağlantısı hazırlanıyor...</span>
           </div>
-          <span id="workerSaveMsg" class="save-msg"></span>
+          <button id="settingsToggleBtn" class="mini-btn admin-only" type="button">Ayarlar</button>
+        </div>
+
+        <div class="live-controls">
+          <select id="lineSelect" class="line-select" aria-label="Aydın otobüs hattı seçin">
+            <option value="all" selected>Tüm Aydın (39 Otobüs + AYBAN)</option>
+            <option value="efeler">Efeler Şehir İçi (101–112)</option>
+          </select>
+          <button id="refreshLiveBtn" class="icon-action-btn" type="button" title="Yenile">↻ Yenile</button>
+        </div>
+
+        <div id="liveLineChips" class="quick-chips live-line-chips" aria-label="Hızlı hat seçimi">
+          <button type="button" class="chip active-chip" data-hat="all">Tüm Aydın</button>
+          <button type="button" class="chip ayban-live-chip" data-hat="AYBAN">🚆 AYBAN</button>
+          <button type="button" class="chip" data-hat="efeler">Efeler (12 Hat)</button>
+          <button type="button" class="chip" data-hat="101">101</button>
+          <button type="button" class="chip" data-hat="102">102</button>
+          <button type="button" class="chip" data-hat="104">104</button>
+          <button type="button" class="chip" data-hat="109">109</button>
+          <button type="button" class="chip" data-hat="112">112</button>
+          <button type="button" class="chip" data-hat="402">402</button>
         </div>
       </div>
 
-      <div class="live-controls">
-        <select id="lineSelect" class="line-select" aria-label="Aydın otobüs hattı seçin">
-          <option value="all" selected>Tüm Aydın (39 Otobüs + AYBAN)</option>
-          <option value="efeler">Efeler Şehir İçi (101–112)</option>
-        </select>
-        <button id="refreshLiveBtn" class="icon-action-btn" type="button" title="Yenile">↻ Yenile</button>
-      </div>
-
-      <div id="liveLineChips" class="quick-chips live-line-chips" aria-label="Hızlı hat seçimi">
-        <button type="button" class="chip active-chip" data-hat="all">Tüm Aydın</button>
-        <button type="button" class="chip ayban-live-chip" data-hat="AYBAN">🚆 AYBAN</button>
-        <button type="button" class="chip" data-hat="efeler">Efeler (12 Hat)</button>
-        <button type="button" class="chip" data-hat="101">101</button>
-        <button type="button" class="chip" data-hat="102">102</button>
-        <button type="button" class="chip" data-hat="104">104</button>
-        <button type="button" class="chip" data-hat="109">109</button>
-        <button type="button" class="chip" data-hat="112">112</button>
-        <button type="button" class="chip" data-hat="402">402</button>
-      </div>
-
-      <div id="livePolarisWrap" class="polaris-live-wrap" hidden>
-        <div class="polaris-housing is-compact">
-          <div class="polaris-bezel">
-            <canvas id="polarisLiveCanvas" class="polaris-canvas" width="880" height="130" aria-label="Seçili hat Polaris ön tabelası"></canvas>
-          </div>
-        </div>
-      </div>
-
-      <div id="mapWrap" class="map-wrap">
-        <div class="map-floating-bar" aria-label="Harita kontrolleri">
-          <button id="fsRouteToggleBtn" class="map-btn fs-only" type="button" aria-expanded="true" aria-controls="fsRoutePanel">
-            <span class="map-btn-ico" aria-hidden="true">☰</span>
-            <span id="fsActiveHatLabel">Hatlar</span>
-            <span id="fsFilterDot" class="filter-active-dot" hidden aria-label="Aktif filtre var"></span>
-          </button>
-          <button id="trafficToggleBtn" class="map-btn" type="button" aria-pressed="false" title="Canlı trafik katmanını aç/kapat">
-            <span class="traffic-indicator" aria-hidden="true"></span>
-            <span>Canlı Trafik</span>
-          </button>
-          <button id="fsRefreshBtn" class="map-btn fs-only" type="button" title="Araçları yenile">↻</button>
-          <button id="fullscreenBtn" class="map-btn" type="button" aria-pressed="false" title="Haritayı tam ekran yap">
-            <span id="fullscreenBtnIcon" aria-hidden="true">⛶</span>
-            <span id="fullscreenBtnText">Tam Ekran</span>
-          </button>
-        </div>
-
-        <aside id="fsRoutePanel" class="fs-route-panel fs-only open" aria-label="Tam ekran hat ve araç filtresi">
-          <div class="fs-panel-header">
-            <div>
-              <strong>Hat &amp; Filtre</strong>
-              <span id="fsCountBadge" class="fs-count-badge">0 araç</span>
+      <div class="live-workspace">
+        <div class="live-stage">
+          <div id="livePolarisWrap" class="polaris-live-wrap" hidden>
+            <div class="polaris-housing is-compact">
+              <div class="polaris-bezel">
+                <canvas id="polarisLiveCanvas" class="polaris-canvas" width="880" height="130" aria-label="Seçili hat Polaris ön tabelası"></canvas>
+              </div>
             </div>
-            <button id="fsRouteCloseBtn" class="fs-close-btn" type="button" aria-label="Paneli gizle">✕</button>
           </div>
-          <div class="fs-panel-tabs" role="tablist" aria-label="Tam ekran panel sekmeleri">
-            <button id="fsTabRoutes" class="fs-subtab active" type="button" role="tab" aria-selected="true">Hatlar</button>
-            <button id="fsTabFilter" class="fs-subtab" type="button" role="tab" aria-selected="false">
-              Filtrele<span id="fsFilterCountBadge" class="fs-filter-count" hidden>0</span>
-            </button>
+
+          <div id="mapWrap" class="map-wrap">
+            <div class="map-floating-bar" aria-label="Harita kontrolleri">
+              <button id="fsRouteToggleBtn" class="map-btn fs-only" type="button" aria-expanded="true" aria-controls="fsRoutePanel">
+                <span class="map-btn-ico" aria-hidden="true">☰</span>
+                <span id="fsActiveHatLabel">Hatlar</span>
+                <span id="fsFilterDot" class="filter-active-dot" hidden aria-label="Aktif filtre var"></span>
+              </button>
+              <button id="trafficToggleBtn" class="map-btn" type="button" aria-pressed="false" title="Canlı trafik katmanını aç/kapat">
+                <span class="traffic-indicator" aria-hidden="true"></span>
+                <span>Canlı Trafik</span>
+              </button>
+              <button id="fsRefreshBtn" class="map-btn fs-only" type="button" title="Araçları yenile">↻</button>
+              <button id="fullscreenBtn" class="map-btn" type="button" aria-pressed="false" title="Haritayı tam ekran yap">
+                <span id="fullscreenBtnIcon" aria-hidden="true">⛶</span>
+                <span id="fullscreenBtnText">Tam Ekran</span>
+              </button>
+            </div>
+
+            <aside id="fsRoutePanel" class="fs-route-panel fs-only open" aria-label="Tam ekran hat ve araç filtresi">
+              <div class="fs-panel-header">
+                <div>
+                  <strong>Hat &amp; Filtre</strong>
+                  <span id="fsCountBadge" class="fs-count-badge">0 araç</span>
+                </div>
+                <button id="fsRouteCloseBtn" class="fs-close-btn" type="button" aria-label="Paneli gizle">✕</button>
+              </div>
+              <div class="fs-panel-tabs" role="tablist" aria-label="Tam ekran panel sekmeleri">
+                <button id="fsTabRoutes" class="fs-subtab active" type="button" role="tab" aria-selected="true">Hatlar</button>
+                <button id="fsTabFilter" class="fs-subtab" type="button" role="tab" aria-selected="false">
+                  Filtrele<span id="fsFilterCountBadge" class="fs-filter-count" hidden>0</span>
+                </button>
+              </div>
+              <div id="fsRoutesView" class="fs-subview">
+                <div class="fs-search-wrap">
+                  <input
+                    id="fsRouteSearch"
+                    class="fs-search-input"
+                    type="search"
+                    placeholder="Hat ara (101, ADÜ, Söke...)"
+                    autocomplete="off"
+                    aria-label="Hat ara"
+                  />
+                </div>
+                <div id="fsRouteList" class="fs-route-list"></div>
+              </div>
+              <div id="fsFilterView" class="fs-subview fs-filter-body" hidden>
+                <div class="fs-filter-field">
+                  <label for="fsBusSearch">Plaka / Model / Hat Ara</label>
+                  <input
+                    id="fsBusSearch"
+                    class="fs-search-input"
+                    type="search"
+                    placeholder="Örn: 638, Kent, 2026..."
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="fs-filter-field">
+                  <span class="fs-filter-label">Araç Tipi</span>
+                  <div id="fsTypeFilters" class="fs-type-chips"></div>
+                </div>
+                <div class="fs-filter-field">
+                  <label for="fsModelFilter">Model</label>
+                  <select id="fsModelFilter" class="fs-filter-select" aria-label="Tam ekran model filtresi">
+                    <option value="">Tüm Modeller</option>
+                  </select>
+                </div>
+                <div class="fs-filter-field">
+                  <label for="fsYearFilter">Model Yılı</label>
+                  <select id="fsYearFilter" class="fs-filter-select" aria-label="Tam ekran model yılı filtresi">
+                    <option value="">Tüm Yıllar</option>
+                  </select>
+                </div>
+                <button id="fsFilterResetBtn" class="fs-reset-btn" type="button" hidden>Filtreleri Temizle</button>
+              </div>
+            </aside>
+
+            <div id="liveMap" class="live-map" aria-label="Aydın canlı otobüs haritası"></div>
+            <div id="mapOfflineNotice" class="map-offline" hidden>
+              Harita için internet bağlantısı gerekiyor.<br />
+              <small>Plaka Sorgu sekmesi çevrimdışı çalışmaya devam eder.</small>
+            </div>
           </div>
-          <div id="fsRoutesView" class="fs-subview">
-            <div class="fs-search-wrap">
+        </div>
+
+        <aside class="live-sidebar" aria-label="Aktif araçlar ve filtreler">
+          <section class="live-filter-panel" aria-label="Canlı otobüs filtreleme">
+            <div id="liveTypeFilters" class="legend legend-filters" role="group" aria-label="Araç tipine göre filtrele"></div>
+            <div class="live-filter-bar">
               <input
-                id="fsRouteSearch"
-                class="fs-search-input"
+                id="liveBusSearch"
+                class="live-filter-input"
                 type="search"
-                placeholder="Hat ara (101, ADÜ, Söke...)"
+                placeholder="Plaka, model, hat veya yıl ara..."
                 autocomplete="off"
-                aria-label="Hat ara"
+                aria-label="Canlı araçlarda ara"
               />
-            </div>
-            <div id="fsRouteList" class="fs-route-list"></div>
-          </div>
-          <div id="fsFilterView" class="fs-subview fs-filter-body" hidden>
-            <div class="fs-filter-field">
-              <label for="fsBusSearch">Plaka / Model / Hat Ara</label>
-              <input
-                id="fsBusSearch"
-                class="fs-search-input"
-                type="search"
-                placeholder="Örn: 638, Kent, 2026..."
-                autocomplete="off"
-              />
-            </div>
-            <div class="fs-filter-field">
-              <span class="fs-filter-label">Araç Tipi</span>
-              <div id="fsTypeFilters" class="fs-type-chips"></div>
-            </div>
-            <div class="fs-filter-field">
-              <label for="fsModelFilter">Model</label>
-              <select id="fsModelFilter" class="fs-filter-select" aria-label="Tam ekran model filtresi">
+              <select id="liveModelFilter" class="live-filter-select" aria-label="Modele göre filtrele">
                 <option value="">Tüm Modeller</option>
               </select>
-            </div>
-            <div class="fs-filter-field">
-              <label for="fsYearFilter">Model Yılı</label>
-              <select id="fsYearFilter" class="fs-filter-select" aria-label="Tam ekran model yılı filtresi">
+              <select id="liveYearFilter" class="live-filter-select" aria-label="Model yılına göre filtrele">
                 <option value="">Tüm Yıllar</option>
               </select>
+              <button id="liveFilterResetBtn" class="live-filter-reset" type="button" hidden>Temizle</button>
             </div>
-            <button id="fsFilterResetBtn" class="fs-reset-btn" type="button" hidden>Filtreleri Temizle</button>
+          </section>
+
+          <div class="live-meta-bar">
+            <span id="liveCountInfo">0 aktif araç</span>
+            <span id="liveUpdatedInfo">Güncelleniyor...</span>
           </div>
+
+          <div id="liveBusList" class="list live-bus-scroll"></div>
         </aside>
-
-        <div id="liveMap" class="live-map" aria-label="Aydın canlı otobüs haritası"></div>
-        <div id="mapOfflineNotice" class="map-offline" hidden>
-          Harita için internet bağlantısı gerekiyor.<br />
-          <small>Plaka Sorgu sekmesi çevrimdışı çalışmaya devam eder.</small>
-        </div>
       </div>
-
-      <section class="live-filter-panel" aria-label="Canlı otobüs filtreleme">
-        <div id="liveTypeFilters" class="legend legend-filters" role="group" aria-label="Araç tipine göre filtrele"></div>
-        <div class="live-filter-bar">
-          <input
-            id="liveBusSearch"
-            class="live-filter-input"
-            type="search"
-            placeholder="Plaka, model, hat veya yıl ara..."
-            autocomplete="off"
-            aria-label="Canlı araçlarda ara"
-          />
-          <select id="liveModelFilter" class="live-filter-select" aria-label="Modele göre filtrele">
-            <option value="">Tüm Modeller</option>
-          </select>
-          <select id="liveYearFilter" class="live-filter-select" aria-label="Model yılına göre filtrele">
-            <option value="">Tüm Yıllar</option>
-          </select>
-          <button id="liveFilterResetBtn" class="live-filter-reset" type="button" hidden>Temizle</button>
-        </div>
-      </section>
-
-      <div class="live-meta-bar">
-        <span id="liveCountInfo">0 aktif araç</span>
-        <span id="liveUpdatedInfo">Güncelleniyor...</span>
-      </div>
-
-      <div id="liveBusList" class="list"></div>
     </div>
-
 
     <!-- SEKME 3: HATLAR & DURAKLAR (+ AYBAN) -->
     <div id="panelRoutes" class="tab-panel" role="tabpanel" aria-labelledby="tabRoutes">
-      <div class="guide-toolbar">
-        <select id="guideRouteSelect" class="line-select" aria-label="Hat veya AYBAN seçin"></select>
-        <button id="guideQuickAybanBtn" class="chip active-chip ayban-quick-btn" type="button">🚆 AYBAN</button>
-      </div>
-
-      <div class="guide-header-card">
-        <div class="guide-header-info">
-          <h2 id="guideRouteTitle" class="guide-route-title">AYBAN • İncirliova – Aydın Gar – Köşk</h2>
-          <p id="guideRouteSub" class="guide-route-sub"></p>
+      <div class="routes-top-deck">
+        <div class="guide-toolbar">
+          <select id="guideRouteSelect" class="line-select" aria-label="Hat veya AYBAN seçin"></select>
+          <button id="guideQuickAybanBtn" class="chip active-chip ayban-quick-btn" type="button">🚆 AYBAN</button>
         </div>
-        <div id="guideDirToggle" class="dir-toggle" role="group" aria-label="Yön seçimi"></div>
+
+        <div class="guide-header-card">
+          <div class="guide-header-info">
+            <h2 id="guideRouteTitle" class="guide-route-title">AYBAN • İncirliova – Aydın Gar – Köşk</h2>
+            <p id="guideRouteSub" class="guide-route-sub"></p>
+          </div>
+          <div id="guideDirToggle" class="dir-toggle" role="group" aria-label="Yön seçimi"></div>
+        </div>
       </div>
 
       <section class="polaris-card" aria-label="Polaris LED Ön Tabela Simülasyonu">
@@ -321,7 +399,14 @@
 
       <div id="guideStatusNote" class="info-note guide-warning" hidden></div>
 
-      <div class="routes-split">
+      <!-- Mobilde Harita / Durak Şeması odaklayıcı -->
+      <div id="routesMobileViewBar" class="routes-mobile-view-bar" role="group" aria-label="Mobil görünüm seçimi">
+        <button type="button" class="dir-btn active" data-routes-view="both" aria-pressed="true">Harita + Duraklar</button>
+        <button type="button" class="dir-btn" data-routes-view="map" aria-pressed="false">Sadece Harita</button>
+        <button type="button" class="dir-btn" data-routes-view="stops" aria-pressed="false">Sadece Duraklar</button>
+      </div>
+
+      <div id="routesSplit" class="routes-split">
         <section class="schematic-panel" aria-label="Durak düz çizgi şeması">
           <div class="schematic-top">
             <input
@@ -349,7 +434,6 @@
       </div>
     </div>
 
-
     <!-- SEKME 4: GÜNLÜK HAT-ARAÇ KAYDI -->
     <div id="panelDaily" class="tab-panel" role="tabpanel" aria-labelledby="tabDaily">
       <div id="dailyBanner" class="live-banner demo" role="status">
@@ -357,48 +441,32 @@
           <strong id="dailyModeTitle">Günlük Çalışma Kaydı</strong>
           <span id="dailyModeDesc">Veriler hazırlanıyor...</span>
         </div>
-        <button id="dailySettingsToggleBtn" class="mini-btn" type="button">Ayarlar</button>
+        <button id="dailySettingsToggleBtn" class="mini-btn admin-only" type="button">Ayarlar</button>
       </div>
 
-      <div id="dailyRepoSettings" class="settings-box">
-        <label for="dailyRepoInput" class="settings-label">GitHub Arşiv Deposu (kullanici/depo-adi — GitHub Pages'te otomatik algılanır)</label>
-        <div class="settings-row">
-          <input
-            id="dailyRepoInput"
-            class="settings-input"
-            type="text"
-            placeholder="kullanici/atosis"
-            autocomplete="off"
-          />
-          <button id="saveDailyRepoBtn" class="primary-btn" type="button">Kaydet</button>
+      <div class="daily-top-grid">
+        <div class="daily-toolbar">
+          <select id="dailyDateSelect" class="line-select" aria-label="Tarih seçin"></select>
+          <div class="dir-toggle daily-view-toggle" role="group" aria-label="Listeleme görünümü">
+            <button id="dailyViewByRoute" class="dir-btn active" type="button" aria-pressed="true">Hatta Göre</button>
+            <button id="dailyViewByPlate" class="dir-btn" type="button" aria-pressed="false">Plakaya Göre</button>
+          </div>
+          <button id="dailyRefreshBtn" class="icon-action-btn" type="button" title="Yenile">↻</button>
         </div>
-        <div class="settings-actions">
-          <button id="resetDailyRepoBtn" class="link-btn" type="button">Otomatik Algıla</button>
-          <span id="dailyRepoSaveMsg" class="save-msg"></span>
-        </div>
-      </div>
 
-      <div class="daily-toolbar">
-        <select id="dailyDateSelect" class="line-select" aria-label="Tarih seçin"></select>
-        <div class="dir-toggle daily-view-toggle" role="group" aria-label="Listeleme görünümü">
-          <button id="dailyViewByRoute" class="dir-btn active" type="button" aria-pressed="true">Hatta Göre</button>
-          <button id="dailyViewByPlate" class="dir-btn" type="button" aria-pressed="false">Plakaya Göre</button>
-        </div>
-        <button id="dailyRefreshBtn" class="icon-action-btn" type="button" title="Yenile">↻</button>
-      </div>
-
-      <div class="daily-kpi-strip">
-        <div class="daily-kpi">
-          <span>Çalışan Hat</span>
-          <strong id="dailyKpiRoutes">0</strong>
-        </div>
-        <div class="daily-kpi">
-          <span>Toplam Araç</span>
-          <strong id="dailyKpiVehicles">0</strong>
-        </div>
-        <div class="daily-kpi">
-          <span>Arşiv Tarama</span>
-          <strong id="dailyKpiRuns">-</strong>
+        <div class="daily-kpi-strip">
+          <div class="daily-kpi">
+            <span>Çalışan Hat</span>
+            <strong id="dailyKpiRoutes">0</strong>
+          </div>
+          <div class="daily-kpi">
+            <span>Toplam Araç</span>
+            <strong id="dailyKpiVehicles">0</strong>
+          </div>
+          <div class="daily-kpi">
+            <span>Arşiv Tarama</span>
+            <strong id="dailyKpiRuns">-</strong>
+          </div>
         </div>
       </div>
 
@@ -442,6 +510,218 @@
     </footer>
   </main>
 
+  <!-- Yönetici Giriş Penceresi -->
+  <div id="adminLoginModal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle" hidden>
+    <div class="admin-modal">
+      <div class="admin-modal-head">
+        <strong id="adminModalTitle">🔒 Yönetici Girişi</strong>
+        <button id="adminModalCloseBtn" class="fs-close-btn" type="button" aria-label="Kapat">✕</button>
+      </div>
+      <p class="admin-modal-desc">Ayarlar ve kalıcı plaka yönetimi için yönetici hesabınızla giriş yapın.</p>
+      <form id="adminLoginForm" class="admin-login-form" novalidate>
+        <div class="add-field">
+          <label for="adminUserInput">Kullanıcı Adı</label>
+          <input id="adminUserInput" class="add-input" type="text" autocomplete="username" autocapitalize="none" required />
+        </div>
+        <div class="add-field">
+          <label for="adminPassInput">Şifre</label>
+          <input id="adminPassInput" class="add-input" type="password" autocomplete="current-password" required />
+        </div>
+        <label class="admin-remember-row">
+          <input id="adminRememberCheck" type="checkbox" checked />
+          <span>Bu cihazda 7 gün oturumu hatırla</span>
+        </label>
+        <div id="adminLoginError" class="add-form-error" role="alert" hidden></div>
+        <div class="add-form-actions">
+          <button id="adminLoginSubmitBtn" type="submit" class="primary-btn add-submit-btn">Giriş Yap</button>
+          <button id="adminLoginCancelBtn" type="button" class="add-cancel-btn">Vazgeç</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Genel & Yönetici Ayarlar Penceresi -->
+  <div id="settingsModal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" hidden>
+    <div class="admin-modal settings-modal">
+      <div class="admin-modal-head">
+        <strong id="settingsModalTitle">⚙️ Ayarlar</strong>
+        <button id="settingsModalCloseBtn" class="fs-close-btn" type="button" aria-label="Kapat">✕</button>
+      </div>
+
+      <div id="settingsModalBody" class="settings-modal-body">
+        <!-- 1. Görünüm ve Başlangıç -->
+        <section class="settings-group" aria-label="Görünüm ve Başlangıç">
+          <h3 class="settings-group-title">Görünüm ve Başlangıç</h3>
+
+          <div class="pref-row">
+            <span class="pref-label">Tema</span>
+            <div id="prefThemeGroup" class="pref-seg" role="group" aria-label="Tema seçimi">
+              <button type="button" class="pref-seg-btn active" data-pref-theme="system" aria-pressed="true">Sistem</button>
+              <button type="button" class="pref-seg-btn" data-pref-theme="light" aria-pressed="false">Açık</button>
+              <button type="button" class="pref-seg-btn" data-pref-theme="dark" aria-pressed="false">Koyu</button>
+            </div>
+          </div>
+
+          <div class="pref-row">
+            <span class="pref-label">Arayüz Düzeni</span>
+            <div id="prefUiModeGroup" class="pref-seg" role="group" aria-label="Arayüz düzeni seçimi">
+              <button type="button" class="pref-seg-btn active" data-pref-uimode="auto" aria-pressed="true">Otomatik</button>
+              <button type="button" class="pref-seg-btn" data-pref-uimode="desktop" aria-pressed="false">Masaüstü</button>
+              <button type="button" class="pref-seg-btn" data-pref-uimode="mobile" aria-pressed="false">Mobil</button>
+            </div>
+          </div>
+
+          <div class="pref-row">
+            <label for="prefStartTab" class="pref-label">Açılış Sekmesi</label>
+            <select id="prefStartTab" class="pref-select">
+              <option value="lookup">Plaka Sorgu</option>
+              <option value="live">Canlı Takip</option>
+              <option value="routes">Hatlar</option>
+              <option value="daily">Günlük Kayıt</option>
+            </select>
+          </div>
+
+          <div class="pref-row">
+            <span class="pref-label">Polaris LED Rengi</span>
+            <div id="prefPolarisGroup" class="pref-seg pref-seg-4" role="group" aria-label="Varsayılan Polaris LED rengi">
+              <button type="button" class="pref-seg-btn active" data-pref-polaris="amber" aria-pressed="true">Amber</button>
+              <button type="button" class="pref-seg-btn" data-pref-polaris="dual-white" aria-pressed="false">B+A</button>
+              <button type="button" class="pref-seg-btn" data-pref-polaris="dual-green" aria-pressed="false">Y+A</button>
+              <button type="button" class="pref-seg-btn" data-pref-polaris="white" aria-pressed="false">Beyaz</button>
+            </div>
+          </div>
+
+          <label class="pref-switch-row">
+            <span class="pref-label">Canlı Takip'te kompakt Polaris tabelası</span>
+            <input id="prefShowLivePolaris" class="pref-check" type="checkbox" checked />
+          </label>
+        </section>
+
+        <!-- 2. Canlı Takip ve Harita -->
+        <section class="settings-group" aria-label="Canlı Takip ve Harita">
+          <h3 class="settings-group-title">Canlı Takip ve Harita</h3>
+
+          <div class="pref-row">
+            <label for="prefDefaultHat" class="pref-label">Varsayılan Hat / Bölge</label>
+            <select id="prefDefaultHat" class="pref-select">
+              <option value="all">Tüm Aydın</option>
+            </select>
+          </div>
+
+          <div class="pref-row">
+            <label for="prefRefreshInterval" class="pref-label">Yenileme Sıklığı</label>
+            <select id="prefRefreshInterval" class="pref-select">
+              <option value="8000">8 saniye</option>
+              <option value="12000">12 saniye (varsayılan)</option>
+              <option value="20000">20 saniye</option>
+              <option value="30000">30 saniye</option>
+              <option value="0">Yalnızca elle yenile</option>
+            </select>
+          </div>
+
+          <div class="pref-row">
+            <label for="prefDefaultMapLayer" class="pref-label">Varsayılan Harita Altlığı</label>
+            <select id="prefDefaultMapLayer" class="pref-select">
+              <option value="google">Güncel Sokak (Google)</option>
+              <option value="hybrid">Uydu (Hibrit)</option>
+              <option value="osm">OpenStreetMap</option>
+              <option value="esri">Esri Sokak</option>
+            </select>
+          </div>
+
+          <label class="pref-switch-row">
+            <span class="pref-label">Açılışta canlı trafik katmanını aç</span>
+            <input id="prefDefaultTraffic" class="pref-check" type="checkbox" />
+          </label>
+
+          <label class="pref-switch-row">
+            <span class="pref-label">Haritada istikamet etiketlerini göster (→ Ş. Hast.)</span>
+            <input id="prefShowDestTags" class="pref-check" type="checkbox" checked />
+          </label>
+        </section>
+
+        <!-- 3. Önbellek ve Çevrimdışı Veri -->
+        <section class="settings-group" aria-label="Önbellek ve Çevrimdışı Veri">
+          <h3 class="settings-group-title">Önbellek ve Çevrimdışı Veri</h3>
+
+          <div class="settings-info-grid">
+            <div class="settings-info-item">
+              <span>Sürüm</span>
+              <strong id="settingsInfoVersion">ATOSİS v2 • Yapı v29</strong>
+            </div>
+            <div class="settings-info-item">
+              <span>Yüklü Filo</span>
+              <strong id="settingsInfoFleet">-</strong>
+            </div>
+            <div class="settings-info-item">
+              <span>Cihaz Günlüğü</span>
+              <strong id="settingsInfoLogs">-</strong>
+            </div>
+            <div class="settings-info-item">
+              <span>Çevrimdışı Önbellek</span>
+              <strong id="settingsInfoSw">-</strong>
+            </div>
+          </div>
+
+          <div class="settings-action-row">
+            <button id="settingsClearCacheBtn" class="settings-util-btn" type="button">↻ Önbelleği Temizle ve Yenile</button>
+            <button id="settingsClearLocalBtn" class="settings-util-btn is-danger" type="button">Yerel Kayıtları Temizle</button>
+          </div>
+          <div id="settingsCacheMsg" class="save-msg settings-feedback" role="status"></div>
+        </section>
+
+        <!-- 4. Yönetici Bölümü (Yalnızca giriş yapıldığında görünür) -->
+        <section id="settingsAdminSection" class="settings-group settings-admin-group admin-only" aria-label="Yönetici Teknik Ayarları">
+          <h3 class="settings-group-title">🛡️ Yönetici Ayarları</h3>
+
+          <div class="pref-stack">
+            <label for="settingsWorkerUrlInput" class="settings-label">Canlı Veri Köprüsü Adresi (Vercel)</label>
+            <div class="settings-row">
+              <input
+                id="settingsWorkerUrlInput"
+                class="settings-input"
+                type="url"
+                placeholder="https://atosis-v2-vercel-proxy.vercel.app"
+                autocomplete="off"
+              />
+              <button id="settingsSaveWorkerBtn" class="primary-btn" type="button">Bağlan</button>
+            </div>
+            <div class="settings-actions">
+              <div class="settings-btn-group">
+                <button id="settingsTestWorkerBtn" class="link-btn" type="button">Bağlantıyı Test Et</button>
+                <button id="settingsResetWorkerBtn" class="link-btn" type="button">Varsayılana Dön</button>
+              </div>
+            </div>
+            <span id="settingsWorkerMsg" class="save-msg" role="status"></span>
+          </div>
+
+          <div class="pref-stack">
+            <label for="settingsLogsRepoInput" class="settings-label">GitHub Arşiv Deposu (kullanici/depo-adi)</label>
+            <div class="settings-row">
+              <input
+                id="settingsLogsRepoInput"
+                class="settings-input"
+                type="text"
+                placeholder="kullanici/atosis"
+                autocomplete="off"
+              />
+              <button id="settingsSaveRepoBtn" class="primary-btn" type="button">Kaydet</button>
+            </div>
+            <div class="settings-actions">
+              <button id="settingsResetRepoBtn" class="link-btn" type="button">Otomatik Algıla</button>
+            </div>
+            <span id="settingsRepoMsg" class="save-msg" role="status"></span>
+          </div>
+
+          <div class="settings-action-row">
+            <button id="settingsQuickAddPlateBtn" class="primary-btn settings-flex-btn" type="button">＋ Yeni Plaka Ekle</button>
+            <button id="settingsExportDataBtn" class="settings-util-btn" type="button">⬇ data.js İndir</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <script
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
@@ -449,6 +729,7 @@
     defer
   ></script>
   <script src="./config.js"></script>
+  <script src="./settings.js"></script>
   <script src="./data.js"></script>
   <script src="./routes.js"></script>
   <script src="./app.js"></script>

@@ -20,12 +20,16 @@
   const guideFullscreenBtn = document.getElementById('guideFullscreenBtn');
   const guideFullscreenIcon = document.getElementById('guideFullscreenIcon');
   const guideFullscreenText = document.getElementById('guideFullscreenText');
+  const routesMobileViewBar = document.getElementById('routesMobileViewBar');
+  const routesSplit = document.getElementById('routesSplit');
 
   if (!guideSelect || !guideSchematic) return;
 
   let map = null;
   let routeLayer = null;
   let stopLayer = null;
+  let baseLayerMap = null;
+  let activeBaseLayer = null;
   let isRoutesTabActive = false;
   let isGuideFullscreen = false;
 
@@ -103,16 +107,35 @@
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       { maxZoom: 19, attribution: '&copy; OpenStreetMap katkıcıları' }
     );
+    const esriStreet = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, attribution: 'Tiles &copy; Esri' }
+    );
 
-    googleStreet.addTo(map);
+    baseLayerMap = {
+      google: googleStreet,
+      hybrid: googleHybrid,
+      osm: osmLayer,
+      esri: esriStreet
+    };
+    const prefLayerKey = (window.ATOSIS_PREFS && window.ATOSIS_PREFS.get().defaultMapLayer) || 'google';
+    activeBaseLayer = baseLayerMap[prefLayerKey] || googleStreet;
+    activeBaseLayer.addTo(map);
 
     const mapEl = document.getElementById('guideMap');
+    if (mapEl) mapEl.classList.toggle('is-satellite', prefLayerKey === 'hybrid');
     map.on('baselayerchange', (e) => {
+      activeBaseLayer = e.layer;
       if (mapEl) mapEl.classList.toggle('is-satellite', e.name === 'Uydu (Hibrit)');
     });
 
     L.control.layers(
-      { 'Güncel Sokak (Google)': googleStreet, 'Uydu (Hibrit)': googleHybrid, 'OpenStreetMap': osmLayer },
+      {
+        'Güncel Sokak (Google)': googleStreet,
+        'Uydu (Hibrit)': googleHybrid,
+        'OpenStreetMap': osmLayer,
+        'Esri Sokak': esriStreet
+      },
       null,
       { position: 'topright', collapsed: true }
     ).addTo(map);
@@ -607,6 +630,48 @@
     isRoutesTabActive = false;
     if (isGuideFullscreen) applyGuideFullscreen(false);
     if (appShell) appShell.classList.remove('is-routes-view');
+  });
+
+
+  document.addEventListener('atosis:prefs-changed', (e) => {
+    const detail = e.detail || {};
+    const p = detail.prefs || {};
+    const keys = detail.changedKeys || [];
+    if (keys.includes('defaultMapLayer') && map && baseLayerMap && baseLayerMap[p.defaultMapLayer]) {
+      const target = baseLayerMap[p.defaultMapLayer];
+      if (activeBaseLayer && activeBaseLayer !== target && map.hasLayer(activeBaseLayer)) {
+        map.removeLayer(activeBaseLayer);
+      }
+      if (!map.hasLayer(target)) target.addTo(map);
+      activeBaseLayer = target;
+      const mapEl = document.getElementById('guideMap');
+      if (mapEl) mapEl.classList.toggle('is-satellite', p.defaultMapLayer === 'hybrid');
+    }
+  });
+
+
+  if (routesMobileViewBar && routesSplit) {
+    routesMobileViewBar.querySelectorAll('[data-routes-view]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.routesView || 'both';
+        routesSplit.setAttribute('data-mobile-view', mode);
+        routesMobileViewBar.querySelectorAll('[data-routes-view]').forEach(b => {
+          const active = b.dataset.routesView === mode;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+        if (map && mode !== 'stops') {
+          setTimeout(() => map.invalidateSize(), 100);
+        }
+      });
+    });
+  }
+
+  document.addEventListener('atosis:layout-changed', () => {
+    if (map && isRoutesTabActive) {
+      setTimeout(() => map.invalidateSize(), 120);
+      setTimeout(() => map.invalidateSize(), 300);
+    }
   });
 
   if (window.ATOSIS) {

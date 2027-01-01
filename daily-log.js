@@ -8,11 +8,6 @@
   const dailyModeTitle = document.getElementById('dailyModeTitle');
   const dailyModeDesc = document.getElementById('dailyModeDesc');
   const dailySettingsToggleBtn = document.getElementById('dailySettingsToggleBtn');
-  const dailyRepoSettings = document.getElementById('dailyRepoSettings');
-  const dailyRepoInput = document.getElementById('dailyRepoInput');
-  const saveDailyRepoBtn = document.getElementById('saveDailyRepoBtn');
-  const resetDailyRepoBtn = document.getElementById('resetDailyRepoBtn');
-  const dailyRepoSaveMsg = document.getElementById('dailyRepoSaveMsg');
 
   const dailyDateSelect = document.getElementById('dailyDateSelect');
   const dailyRefreshBtn = document.getElementById('dailyRefreshBtn');
@@ -666,38 +661,29 @@
   }
 
   // --- Event bindings ---
-  if (dailySettingsToggleBtn && dailyRepoSettings) {
+  if (dailySettingsToggleBtn) {
     dailySettingsToggleBtn.addEventListener('click', () => {
-      dailyRepoSettings.classList.toggle('open');
-      if (dailyRepoInput) dailyRepoInput.value = detectGitHubRepo();
-      if (dailyRepoSaveMsg) dailyRepoSaveMsg.textContent = '';
+      if (window.ATOSIS_PREFS) window.ATOSIS_PREFS.openSettingsModal(true);
     });
   }
 
-  if (saveDailyRepoBtn && dailyRepoInput) {
-    saveDailyRepoBtn.addEventListener('click', () => {
-      const val = dailyRepoInput.value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
-      try {
-        if (val) localStorage.setItem(REPO_STORAGE_KEY, val);
-        else localStorage.removeItem(REPO_STORAGE_KEY);
-      } catch (_) {}
-      remoteIndex = null;
-      remoteDayCache.clear();
-      if (dailyRepoSaveMsg) dailyRepoSaveMsg.textContent = val ? 'Kaydedildi, yenileniyor...' : 'Otomatik algılamaya dönüldü.';
-      refreshDailyTab(true);
-    });
+  function setRepoValue(rawVal) {
+    const val = String(rawVal || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
+    try {
+      if (val) localStorage.setItem(REPO_STORAGE_KEY, val);
+      else localStorage.removeItem(REPO_STORAGE_KEY);
+    } catch (_) {}
+    remoteIndex = null;
+    remoteDayCache.clear();
+    if (isDailyTabActive || lastMergedDoc) refreshDailyTab(true);
   }
 
-  if (resetDailyRepoBtn) {
-    resetDailyRepoBtn.addEventListener('click', () => {
-      try { localStorage.removeItem(REPO_STORAGE_KEY); } catch (_) {}
-      if (dailyRepoInput) dailyRepoInput.value = detectGitHubRepo();
-      remoteIndex = null;
-      remoteDayCache.clear();
-      if (dailyRepoSaveMsg) dailyRepoSaveMsg.textContent = 'Otomatik algılamaya dönüldü.';
-      refreshDailyTab(true);
-    });
-  }
+  window.ATOSIS_DAILY = {
+    getRepo: detectGitHubRepo,
+    setRepo: setRepoValue,
+    resetRepo: () => setRepoValue(''),
+    refresh: refreshDailyTab
+  };
 
   dailyDateSelect.addEventListener('change', () => {
     selectedDate = dailyDateSelect.value;
